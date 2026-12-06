@@ -54,6 +54,17 @@ var board: BoardModel = null
 
 var _views: Dictionary = {}
 var _hover := Vector2i(-1, -1)
+## Where the mouse is over the board (board-local) for the attack-range preview —
+## tracked in battle too, when the board is not otherwise interactive.
+var _range_point := Vector2(-1.0e9, -1.0e9)
+
+
+func set_range_point(local: Vector2) -> void:
+	## Called by whatever sits over the board (the battle inspector) as the mouse moves.
+	if local.is_equal_approx(_range_point):
+		return
+	_range_point = local
+	queue_redraw()
 var _drag_uid := -1
 var _drag_from := Vector2i(-1, -1)
 var _drag_pos := Vector2.ZERO
@@ -130,6 +141,26 @@ const COL_GATE_MARK := Color(0.52, 0.84, 0.90, 0.80)
 const COL_BARRIER := Color(0.72, 0.66, 0.52)
 const COL_FOG := Color(0.09, 0.10, 0.13)
 const COL_FOG_HATCH := Color(0.20, 0.23, 0.29, 0.55)
+
+
+func _draw_attack_range() -> void:
+	## Point at a unit and the tiles it can attack light up in its side's colour.
+	if _drag_uid >= 0:
+		return
+	var u := unit_at_point(_range_point)
+	if u == null or u.structure or not u.is_alive() or is_concealed(u):
+		return
+	var v := view_for(u.uid)
+	if v == null:
+		return
+	var from := pos_to_cell(v.position)
+	var mine := v.unit.team == player_team
+	var fill := Color(0.35, 0.75, 1.0, 0.16) if mine else Color(1.0, 0.35, 0.30, 0.16)
+	var edge := Color(fill, 0.55)
+	for c in BoardModel.attack_range_cells(v.unit, from):
+		var r := Rect2(Vector2(c) * tile_size, Vector2(tile_size, tile_size))
+		draw_rect(r, fill, true)
+		draw_rect(r.grow(-1.0), edge, false, 1.0)
 
 
 static func _on_board(c: Vector2i) -> bool:
@@ -706,6 +737,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			pan_by(now - _pan_from)
 			_pan_from = now
 			return
+		set_range_point(to_local(get_global_mouse_position()))
 		if not interactive:
 			return
 		var cell := pos_to_cell(to_local(get_global_mouse_position()))
@@ -880,6 +912,7 @@ func _draw() -> void:
 	if _on_board(_hover) and _drag_uid < 0:
 		draw_rect(Rect2(Vector2(_hover) * tile_size, Vector2(tile_size, tile_size)),
 			COL_HOVER, true)
+	_draw_attack_range()
 
 	_draw_grid()
 	_draw_barriers()

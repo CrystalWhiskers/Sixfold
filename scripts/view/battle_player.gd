@@ -155,6 +155,9 @@ signal event_played(e: Dictionary)
 ## True while the log is still being written — a battle simulated as it plays. An
 ## empty stretch of log then means "nothing has happened yet", not "it is over".
 var live := false
+## Only this side's deaths get a voice line (-1: every side). Boss defence sets it to
+## the army, so her summons and crystals fall to the thump alone.
+var voice_team := -1
 
 const BOSS_RED := Color(0.95, 0.20, 0.18)
 
@@ -1038,7 +1041,9 @@ func _kill(e: Dictionary) -> void:
 	# blow that landed was bigger than the unit's whole health bar — the sim
 	# decided that when it dealt the damage and put the answer on the event,
 	# because it is the only place that ever saw the number.
-	Audio.play_death_voice(bool(e.get("overkill", false)))
+	var dying: UnitInstance = _units.get(uid, null)
+	if voice_team < 0 or (dying != null and dying.team == voice_team and not dying.structure):
+		Audio.play_death_voice(bool(e.get("overkill", false)))
 	_view.kill_view(uid)
 	_moves.erase(uid)
 	_lunges.erase(uid)

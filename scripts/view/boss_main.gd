@@ -120,6 +120,9 @@ func _ready() -> void:
 	_view.drag_dropped.connect(func(_a, _b): _view.sync_positions())
 
 	_player = BattlePlayer.new()
+	# Only the army screams: her summons die in crowds, and a scream for each of them
+	# drowned the fight.
+	_player.voice_team = BoardModel.TEAM_B
 	add_child(_player)
 	_player.event_played.connect(_on_event)
 	_player.finished.connect(_on_finished)
@@ -234,7 +237,7 @@ func _build_ui() -> void:
 	_again_btn = _button("Again", _on_again)
 	_again_btn.visible = false
 	buttons.add_child(_again_btn)
-	buttons.add_child(_button("Menu", _on_menu))
+	buttons.add_child(_button("Menu", _ask_quit))
 
 	_banner = _label(Vector2(24, 440), 54, Color(1.0, 0.9, 0.8))
 	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -724,6 +727,26 @@ func _cycle_speed() -> void:
 
 func _on_again() -> void:
 	get_tree().reload_current_scene()
+
+
+var quit_dialog: ConfirmationDialog = null
+
+
+func _ask_quit() -> void:
+	## The Menu button mid-fight asks first: quitting throws the fight away. Once it
+	## is over there is nothing to lose, and it just goes.
+	if phase == "over":
+		_on_menu()
+		return
+	if quit_dialog == null:
+		quit_dialog = ConfirmationDialog.new()
+		quit_dialog.title = "Quit the battle?"
+		quit_dialog.dialog_text = "Leave this fight and go back to the menu?\nEverything in it will be lost."
+		quit_dialog.ok_button_text = "Quit"
+		quit_dialog.cancel_button_text = "Keep playing"
+		quit_dialog.confirmed.connect(_on_menu)
+		add_child(quit_dialog)
+	quit_dialog.popup_centered()
 
 
 func _on_menu() -> void:

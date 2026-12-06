@@ -10,6 +10,9 @@ var view: BoardView = null
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS
+	mouse_exited.connect(func() -> void:
+		if view != null:
+			view.set_range_point(Vector2(-1.0e9, -1.0e9)))
 
 
 func bind(p_view: BoardView) -> void:
@@ -45,6 +48,10 @@ func _make_custom_tooltip(for_text: String) -> Object:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and view != null:
+		# Point at a unit and its attack range lights up on the board.
+		view.set_range_point(to_board((event as InputEventMouseMotion).position))
+		return
 	if not (event is InputEventMouseButton):
 		return
 	var mb := event as InputEventMouseButton

@@ -415,6 +415,19 @@ static func is_beside(a: Vector2i, b: Vector2i) -> bool:
 	return a != b and box_distance(a, b) <= 1
 
 
+static func attack_range_cells(u: UnitInstance, from: Vector2i) -> Array[Vector2i]:
+	## Every tile this unit could hit from `from` — what the board lights up when you
+	## point at it.
+	var out: Array[Vector2i] = []
+	var reach := UnitData.band_tiles(u.stat_int(StatModifier.Stat.ATTACK_RANGE))
+	for y in HEIGHT:
+		for x in WIDTH:
+			var c := Vector2i(x, y)
+			if c != from and not is_blocked(c) and in_reach(from, c, reach):
+				out.append(c)
+	return out
+
+
 static func in_reach(from: Vector2i, to: Vector2i, tiles: int) -> bool:
 	# The melee band is the eight tiles around you, not the four. Movement is
 	# still four-way — nothing walks diagonally — but a unit can obviously hit the

@@ -92,6 +92,13 @@ func _ready() -> void:
 			and Audio._music.get_playback_position() >= 29.0,
 			"at %.1fs" % Audio._music.get_playback_position())
 	_check("Fight starts the live fight", scn.phase == "fight" and scn._player.live)
+	scn._ask_quit()
+	await get_tree().process_frame
+	_check("Menu mid-fight asks before quitting, and stays put",
+		scn.quit_dialog != null and scn.quit_dialog.visible and scn.phase == "fight"
+		and scn.is_inside_tree())
+	scn.quit_dialog.hide()
+	_check("the army's deaths speak, her summons' do not", scn._player.voice_team == BoardModel.TEAM_B)
 	_check("and the first wave is on the field at once, near its crystals",
 		board.units_of(BoardModel.TEAM_B).size() == 4 + b.unit_count(0) + b.unit_count(1)
 			+ b.unit_count(2),

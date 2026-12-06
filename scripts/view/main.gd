@@ -1190,7 +1190,27 @@ func _restore_roster() -> void:
 				board.force_place(u, free[0])
 
 
+var quit_dialog: ConfirmationDialog = null
+
+
 func _on_menu_pressed() -> void:
+	## Mid-match the Menu button asks first: quitting throws the match away. Once the
+	## match is over there is nothing to lose, and it just goes.
+	if MatchState.phase == MatchState.Phase.MATCH_END:
+		_go_to_menu()
+		return
+	if quit_dialog == null:
+		quit_dialog = ConfirmationDialog.new()
+		quit_dialog.title = "Quit the battle?"
+		quit_dialog.dialog_text = "Leave this match and go back to the menu?\nEverything in it will be lost."
+		quit_dialog.ok_button_text = "Quit"
+		quit_dialog.cancel_button_text = "Keep playing"
+		quit_dialog.confirmed.connect(_go_to_menu)
+		add_child(quit_dialog)
+	quit_dialog.popup_centered()
+
+
+func _go_to_menu() -> void:
 	get_tree().change_scene_to_file(MENU_SCENE)
 
 

@@ -781,6 +781,18 @@ func play_shield_hit() -> void:
 	_fire(_shield_hit, SHIELD_DB, _rng.randf_range(0.94, 1.06))
 
 
+## At most this many death lines at once; more deaths in the same moment are just thumps.
+const MAX_VOICE_LINES := 3
+
+
+func voice_lines_playing() -> int:
+	var n := 0
+	for v in _death_voices:
+		if v.playing and v.bus == VOICE_BUS:
+			n += 1
+	return n
+
+
 func play_death_voice(overkill := false) -> void:
 	## Layered over play_death(), not instead of it: the thump is the event, the
 	## cry is the character. With the folder empty this does nothing at all and
@@ -792,6 +804,10 @@ func play_death_voice(overkill := false) -> void:
 	## playing both would only sound like a mistake. Nor does an overkill fall
 	## back to the ordinary pool when the overkill pool is empty: the line is
 	## supposed to mean something, and a fallback would make it mean nothing.
+	if voice_lines_playing() >= MAX_VOICE_LINES:
+		# Enough screaming at once: a wipe of twenty units is a few cries over the
+		# thumps, not a wall of them.
+		return
 	var pool := _overkill_voice if overkill else _death_voice
 	# No pitch wander here. It works on a thump because a thump has no pitch to
 	# speak of; on a voice it sounds like a broken tape.

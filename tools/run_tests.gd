@@ -216,6 +216,7 @@ func _initialize() -> void:
 	_test_boss_polish()
 	_test_every_ability_has_an_icon()
 	_test_bannerman()
+	_test_attack_range_preview()
 	_test_fast_pathfinder_matches()
 	_test_mirror_matchup_is_fair()
 
@@ -7007,12 +7008,12 @@ func _test_the_militia_buff() -> void:
 		return
 	_check("it is global, and a stat buff", buff.is_global()
 		and buff.kind == BuffData.Kind.STAT)
-	_check("it runs 50/75/100% on health and attack alike",
-		is_equal_approx(buff.bronze.x, 0.50) and is_equal_approx(buff.bronze.y, 0.50)
-		and is_equal_approx(buff.silver.x, 0.75)
-		and is_equal_approx(buff.gold.x, 1.00) and buff.uses_second_stat,
+	_check("it runs 25/50/75% on health and attack alike",
+		is_equal_approx(buff.bronze.x, 0.25) and is_equal_approx(buff.bronze.y, 0.25)
+		and is_equal_approx(buff.silver.x, 0.50)
+		and is_equal_approx(buff.gold.x, 0.75) and buff.uses_second_stat,
 		"%.2f/%.2f/%.2f" % [buff.bronze.x, buff.silver.x, buff.gold.x])
-	_check("and it stops at tier 3", buff.max_tier == 3,
+	_check("and it stops at tier 2", buff.max_tier == 2,
 		"ceiling is %d" % buff.max_tier)
 
 	# The ceiling is the whole point, so it is checked at every tier rather than
@@ -7023,8 +7024,8 @@ func _test_the_militia_buff() -> void:
 			BoardModel.at_tier(_must_find("warden"), tier), BoardModel.TEAM_A)
 		if buff.applies_to(u):
 			covered.append("t%d" % tier)
-	_check("tiers 1 to 3 are covered and 4 to 6 are not",
-		covered == PackedStringArray(["t1", "t2", "t3"]), str(covered))
+	_check("tiers 1 and 2 are covered and 3 to 6 are not",
+		covered == PackedStringArray(["t1", "t2"]), str(covered))
 
 	# And the stats actually land, through the same path the game uses.
 	var small := UnitInstance.create(
@@ -7038,10 +7039,10 @@ func _test_the_militia_buff() -> void:
 	tb.add(buff, BuffData.Rarity.GOLD)
 	tb.apply_to(small)
 	tb.apply_to(big)
-	_check("a tier 2 doubles its health and its attack at gold",
-		is_equal_approx(small.stat(StatModifier.Stat.MAX_HP), small_hp * 2.0)
+	_check("a tier 2 gets +75% health and attack at gold",
+		is_equal_approx(small.stat(StatModifier.Stat.MAX_HP), small_hp * 1.75)
 		and is_equal_approx(small.stat(StatModifier.Stat.ATTACK_DAMAGE),
-			small_dmg * 2.0),
+			small_dmg * 1.75),
 		"%.0f hp from %.0f" % [small.stat(StatModifier.Stat.MAX_HP), small_hp])
 	_check("and a tier 5 gets nothing at all",
 		is_equal_approx(big.stat(StatModifier.Stat.MAX_HP), big_hp),
@@ -7050,22 +7051,22 @@ func _test_the_militia_buff() -> void:
 	# A unit that merges past the ceiling loses it at the round boundary, which is
 	# where resync runs. That is the honest reading of a buff for small units.
 	var grown := UnitInstance.create(
-		BoardModel.at_tier(_must_find("warden"), 3), BoardModel.TEAM_A)
+		BoardModel.at_tier(_must_find("warden"), 2), BoardModel.TEAM_A)
 	tb.apply_to(grown)
-	_check("a tier 3 has it", grown.stat(StatModifier.Stat.MAX_HP)
-		> BoardModel.at_tier(_must_find("warden"), 3).max_hp)
+	_check("a tier 2 has it", grown.stat(StatModifier.Stat.MAX_HP)
+		> BoardModel.at_tier(_must_find("warden"), 2).max_hp)
 	var promoted := UnitInstance.create(
-		BoardModel.at_tier(_must_find("warden"), 4), BoardModel.TEAM_A)
+		BoardModel.at_tier(_must_find("warden"), 3), BoardModel.TEAM_A)
 	tb.resync(promoted)
-	_check("and once it is a tier 4, a resync takes it away",
+	_check("and once it is a tier 3, a resync takes it away",
 		is_equal_approx(promoted.stat(StatModifier.Stat.MAX_HP),
-			BoardModel.at_tier(_must_find("warden"), 4).max_hp),
+			BoardModel.at_tier(_must_find("warden"), 3).max_hp),
 		"%.0f hp" % promoted.stat(StatModifier.Stat.MAX_HP))
 
 	# The card has to say so, or it reads as an ordinary global buff.
 	var card := buff.describe(BuffData.Rarity.SILVER)
 	_check("the card names the tier ceiling",
-		card.contains("tier 3") and card.to_lower().contains("below"), card)
+		card.contains("tier 2") and card.to_lower().contains("below"), card)
 
 
 func _test_the_round_shield_buff() -> void:
@@ -15535,6 +15536,25 @@ func _mix(s: AudioStream, at: float, n: int) -> PackedVector2Array:
 
 func _audio_script() -> GDScript:
 	return load("res://autoload/audio.gd") as GDScript
+
+
+func _test_attack_range_preview() -> void:
+	_section("Pointing at a unit shows its attack range")
+	BoardModel.reset_map()
+	var melee := UnitInstance.create(_find("warden"), BoardModel.TEAM_B)
+	var bow := UnitInstance.create(_find("archer"), BoardModel.TEAM_B)
+	var mid := Vector2i(2, 5)
+	var near := BoardModel.attack_range_cells(melee, mid)
+	_check("a melee unit's range is the eight tiles around it", near.size() == 8
+		and near.has(mid + Vector2i(1, 1)) and not near.has(mid), "%d tiles" % near.size())
+	var far := BoardModel.attack_range_cells(bow, mid)
+	var reach := UnitData.band_tiles(bow.stat_int(StatModifier.Stat.ATTACK_RANGE))
+	var all_in := true
+	for c in far:
+		if BoardModel.tile_distance(mid, c) > reach:
+			all_in = false
+	_check("a bow's range reaches further, and only as far as its band",
+		far.size() > near.size() and all_in, "%d tiles at reach %d" % [far.size(), reach])
 
 
 func _test_bannerman() -> void:
