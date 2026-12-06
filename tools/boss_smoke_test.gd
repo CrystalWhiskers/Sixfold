@@ -80,6 +80,17 @@ func _ready() -> void:
 		b.at(0, 0) == null and b.at(0, b.slot_count() - 1) == moving)
 
 	var music_here := ResourceLoader.exists("res://audio/boss/gebura_battle.mp3")
+	# Without her themes (the web build), each phase still gets a theme of its own:
+	# one of the game's boss tracks, a different one for each of the four.
+	var stand: Array[String] = []
+	for ph in 4:
+		stand.append(scn.stand_in_track(ph))
+	var distinct := {}
+	for t in stand:
+		distinct[t] = true
+	_check("without her themes, the four phases get four different boss tracks",
+		distinct.size() == mini(4, GameSetup.boss_tracks_on()) and not stand.has("")
+		and ResourceLoader.exists("res://assets/music/%s.ogg" % stand[0]), str(stand))
 	if music_here:
 		_check("opening the mode starts Theme 1 at once, before Fight",
 			Audio.now_playing() == "boss_phase_0" and scn._track == "Theme 1",

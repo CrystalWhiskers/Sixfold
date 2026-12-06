@@ -765,7 +765,32 @@ func _play_phase_music(index: int) -> bool:
 	if Audio.play_segment("boss_phase_%d" % index, p.music_path, p.music_from, p.music_to):
 		_track = p.music_label
 		return true
-	return false
+	# Her own themes are not on this machine (never in the web build): each phase gets
+	# one of the game's own boss tracks instead, a different one per phase, so the
+	# music still turns over when she does.
+	var stand_in := stand_in_track(index)
+	if stand_in.is_empty():
+		return false
+	Audio.play_music(stand_in)
+	_track = p.music_label if not p.music_label.is_empty() else "Theme %d" % (index + 1)
+	return true
+
+
+## The game's own boss tracks standing in for her phase themes, shuffled once a fight.
+var _stand_ins: Array[String] = []
+
+
+func stand_in_track(index: int) -> String:
+	if _stand_ins.is_empty():
+		_stand_ins = GameSetup._live_boss_tracks()
+		if _stand_ins.is_empty():
+			var battle := GameSetup.roll_battle_track()
+			if not battle.is_empty():
+				_stand_ins.append(battle)
+		_stand_ins.shuffle()
+	if _stand_ins.is_empty():
+		return ""
+	return _stand_ins[index % _stand_ins.size()]
 
 
 func _show_bar(hp: float) -> void:
