@@ -210,6 +210,7 @@ func _build_ui() -> void:
 	root.add_child(_panel)
 	_panel.setup(barracks)
 	_panel.changed.connect(func(msg: String): _status.text = msg)
+	_panel.field_drop.connect(drop_onto_field)
 	# Collapse the Barracks away to see the whole field larger, and back.
 	_collapse_btn = Button.new()
 	_collapse_btn.text = "▾ Hide Barracks"
@@ -727,6 +728,38 @@ func _cycle_speed() -> void:
 
 func _on_again() -> void:
 	get_tree().reload_current_scene()
+
+
+func drop_onto_field(section: int, slot: int, global_pos: Vector2) -> bool:
+	## A Barracks unit dragged onto the battlefield: during the fight it lands where it
+	## was let go (or the nearest free tile), and that unit then waits its cooldown —
+	## longer the higher its tier — before it can be dropped again. Its slot stays in
+	## the Barracks, and in the waves, as before.
+	var d := barracks.at(section, slot)
+	if d == null:
+		return false
+	if phase != "fight" or sim == null or sim.is_finished():
+		_status.text = "Units can be dropped onto the field once the fight has started."
+		return false
+	if not barracks.drop_ready(section, slot):
+		_status.text = "%s can be dropped again in %ds." % [d.display_name, ceili(barracks.drop_left(section, slot))]
+		return false
+	var local := _view.to_local(global_pos)
+	var cell := _view.pos_to_cell(local)
+	if cell.x < 0 or cell.y < 0 or cell.x >= BoardModel.WIDTH or cell.y >= BoardModel.HEIGHT:
+		# Let go somewhere that is not the field: nothing happens.
+		return false
+	var u := fight.drop_unit(d, cell)
+	if u == null:
+		_status.text = "No room to drop %s there." % d.display_name
+		return false
+	barracks.start_drop_cooldown(section, slot)
+	units[u.uid] = u
+	Audio.play_recruit()
+	_status.text = "%s dropped onto the field — ready again in %ds." % [d.display_name,
+		ceili(barracks.drop_cooldown_for(d))]
+	_panel.refresh()
+	return true
 
 
 var quit_dialog: ConfirmationDialog = null

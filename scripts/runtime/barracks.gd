@@ -73,6 +73,7 @@ func setup(p_data: BossData, loadout: LoadoutData, seed_value: int) -> void:
 	spent = 0.0
 	types.clear()
 	level.clear()
+	drop_cd.clear()
 	_field_cache.clear()
 	_form_cache.clear()
 	revision = 0
@@ -98,6 +99,11 @@ var passive_gained := 0.0
 
 func tick(seconds: float) -> void:
 	seconds = maxf(seconds, 0.0)
+	for k in drop_cd.keys():
+		drop_cd[k] = float(drop_cd[k]) - seconds
+		if float(drop_cd[k]) <= 0.0:
+			drop_cd.erase(k)
+			changes += 1
 	supply += income * seconds
 	clock += seconds
 	if data.passive_income > 0.0 and data.passive_income_every > 0.0:
@@ -465,6 +471,52 @@ func merge_result(a: UnitData, b: UnitData) -> UnitData:
 	return _merger.roll_merge_result(b)
 
 
+# --- Dropping units onto the field ---------------------------------------------
+
+## Slot (Vector2i(section, slot)) -> seconds before that unit can be dropped onto the
+## field again. It travels with the unit when it is moved, swapped or merged.
+var drop_cd: Dictionary = {}
+
+
+func drop_cooldown_for(d: UnitData) -> float:
+	## How long a unit of this tier waits after being dropped: higher tiers wait longer.
+	if d == null:
+		return 0.0
+	return data.drop_cooldown_base + data.drop_cooldown_per_tier * float(maxi(d.tier, 1))
+
+
+func drop_ready(section: int, slot: int) -> bool:
+	return at(section, slot) != null and not drop_cd.has(Vector2i(section, slot))
+
+
+func drop_left(section: int, slot: int) -> float:
+	return float(drop_cd.get(Vector2i(section, slot), 0.0))
+
+
+func start_drop_cooldown(section: int, slot: int) -> void:
+	drop_cd[Vector2i(section, slot)] = drop_cooldown_for(at(section, slot))
+	changes += 1
+
+
+func _carry_cd(fs: int, fi: int, ts: int, ti: int, swap: bool) -> void:
+	var a := Vector2i(fs, fi)
+	var b := Vector2i(ts, ti)
+	var ca = drop_cd.get(a, null)
+	var cb = drop_cd.get(b, null)
+	drop_cd.erase(a)
+	drop_cd.erase(b)
+	if swap:
+		if ca != null:
+			drop_cd[b] = ca
+		if cb != null:
+			drop_cd[a] = cb
+	else:
+		# Moved, or merged: the unit now at `b` keeps the longer of the two waits.
+		var keep := maxf(float(ca) if ca != null else 0.0, float(cb) if cb != null else 0.0)
+		if keep > 0.0:
+			drop_cd[b] = keep
+
+
 func drop(from_section: int, from_slot: int, to_section: int, to_slot: int) -> String:
 	## Drag one slot onto another: onto an empty slot it moves, onto its twin it
 	## merges (rolling the result the way a merge on the board does), onto anything
@@ -478,15 +530,18 @@ func drop(from_section: int, from_slot: int, to_section: int, to_slot: int) -> S
 	if b == null:
 		sections[to_section][to_slot] = a
 		sections[from_section][from_slot] = null
+		_carry_cd(from_section, from_slot, to_section, to_slot, false)
 		changes += 1
 		return "moved"
 	if can_merge(a, b):
 		sections[to_section][to_slot] = merge_result(a, b)
 		sections[from_section][from_slot] = null
+		_carry_cd(from_section, from_slot, to_section, to_slot, false)
 		changes += 1
 		return "merged"
 	sections[to_section][to_slot] = a
 	sections[from_section][from_slot] = b
+	_carry_cd(from_section, from_slot, to_section, to_slot, true)
 	changes += 1
 	return "swapped"
 

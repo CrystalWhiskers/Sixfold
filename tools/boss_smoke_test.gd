@@ -114,6 +114,17 @@ func _ready() -> void:
 		board.units_of(BoardModel.TEAM_B).size() == 4 + b.unit_count(0) + b.unit_count(1)
 			+ b.unit_count(2),
 		"%d on the field" % board.units_of(BoardModel.TEAM_B).size())
+	# Drag a Barracks unit onto the field mid-fight: it drops, then goes on cooldown.
+	var slot_d := Vector2i(-1, -1)
+	for s3 in Barracks.SECTIONS:
+		for i3 in scn.barracks.slot_count():
+			if slot_d.x < 0 and scn.barracks.at(s3, i3) != null:
+				slot_d = Vector2i(s3, i3)
+	var gp: Vector2 = scn._view.to_global(scn._view.cell_to_pos(Vector2i(8, 14)))
+	var first_drop: bool = scn.drop_onto_field(slot_d.x, slot_d.y, gp)
+	var again: bool = scn.drop_onto_field(slot_d.x, slot_d.y, gp)
+	_check("a unit dragged onto the field drops, then waits out its cooldown",
+		first_drop and not again and scn.barracks.drop_left(slot_d.x, slot_d.y) > 0.0, scn._status.text)
 	var supply_at_fight := b.supply
 	var hp_start: float = scn._hp_bar.value
 	var saw_wave := false

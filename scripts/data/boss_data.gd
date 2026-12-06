@@ -140,6 +140,11 @@ extends Resource
 ## level), summed), up to `crowd_extra_max`; her caps rise with it.
 @export var crowd_weight_per_summon: float = 0.0
 @export var crowd_extra_max: int = 0
+## Dropping a Barracks unit straight onto the field: that unit then waits
+## `drop_cooldown_base` + `drop_cooldown_per_tier` x its tier seconds before it can be
+## dropped again.
+@export var drop_cooldown_base: float = 0.0
+@export var drop_cooldown_per_tier: float = 0.0
 ## The first phase (0-based) flankers come in; 1 keeps them out of phase 1.
 @export var flank_from_phase: int = 0
 ## A shade arrives with a blast: this many of its own hits to every one of the army

@@ -14461,6 +14461,31 @@ func _test_boss_executions(data: BossData) -> void:
 
 func _test_boss_units(_data: BossData) -> void:
 	_section("Boss defence: how the army's units behave here")
+	# Dropping a unit straight onto the field, and its cooldown.
+	var sd := _boss_board([["warden"], [], []])
+	var bfd: BossFight = sd.bf
+	var bkd: Barracks = sd.barracks
+	bkd.sections[0][0] = _find("warden")
+	var army0 := bfd.living_army()
+	var spot := bfd._nearest_free(Vector2i(8, 12), Vector2i(-1, -1))
+	var dropped := bfd.drop_unit(bkd.at(0, 0), spot)
+	sd.sim._absorb_new_units()
+	_check("a Barracks unit dropped onto the field lands where it was let go",
+		dropped != null and dropped.cell == spot and dropped.team == bfd.player_team()
+		and bfd.living_army() == army0 + 1 and bfd.is_spawn_protected(dropped))
+	bkd.start_drop_cooldown(0, 0)
+	_check("then it waits its cooldown before it can be dropped again",
+		not bkd.drop_ready(0, 0) and is_equal_approx(bkd.drop_left(0, 0),
+			bkd.data.drop_cooldown_base + bkd.data.drop_cooldown_per_tier * 1.0))
+	var t6d := BoardModel.at_tier(_find("warden"), 6)
+	_check("and a higher tier waits longer", bkd.drop_cooldown_for(t6d) > bkd.drop_cooldown_for(_find("warden")),
+		"%.0f vs %.0f" % [bkd.drop_cooldown_for(t6d), bkd.drop_cooldown_for(_find("warden"))])
+	bkd.sections[0][1] = null
+	bkd.drop(0, 0, 0, 1)
+	_check("the cooldown goes with the unit when it is moved", not bkd.drop_ready(0, 1) and bkd.drop_left(0, 0) == 0.0)
+	bkd.tick(bkd.drop_left(0, 1) + 0.1)
+	_check("and runs out with time", bkd.drop_ready(0, 1))
+	BoardModel.reset_map()
 	# The Engineer's upgrades build its Sentry faster.
 	var sen2 := _boss_board([["engineer"], [], []])
 	var bke: Barracks = sen2.barracks
@@ -15492,8 +15517,12 @@ func _test_boss_music() -> void:
 		_audio_script().segment_wrap(400.0, 183.0, 0.0) < 0.0)
 	var cfg := ConfigFile.new()
 	cfg.load("res://export_presets.cfg")
-	_check("the web export leaves the boss music out",
-		String(cfg.get_value("preset.0", "exclude_filter", "")).contains("audio/boss/*"))
+	# Samuel's call (2026-12-06): the boss themes ship in the web build, but stay out
+	# of git — they are only ever packed from this machine.
+	var ignore := FileAccess.get_file_as_string("res://.gitignore")
+	_check("the web export packs the boss music, and git still leaves it out",
+		not String(cfg.get_value("preset.0", "exclude_filter", "")).contains("audio/boss")
+		and ignore.contains("audio/boss/"))
 	var have := ResourceLoader.exists(want[0][0]) and ResourceLoader.exists(want[2][0])
 	if not have:
 		print("  (boss music not on this machine — the mode plays on without it)")

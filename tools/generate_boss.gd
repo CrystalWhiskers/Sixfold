@@ -490,6 +490,10 @@ func _initialize() -> void:
 	# weight (tier x upgrade bonus, summed), up to +8; the edge gets half that.
 	b.crowd_weight_per_summon = 12.0
 	b.crowd_extra_max = 8
+	# Dropping a unit from the Barracks straight onto the field: then it waits 15 s plus
+	# 15 s a tier (30 s at tier 1, 105 s at tier 6) before it can be dropped again.
+	b.drop_cooldown_base = 15.0
+	b.drop_cooldown_per_tier = 15.0
 	var retreat := _move(&"crimson_retreat", "Crimson Retreat", S.RETREAT, 0, 0, 0.0, 0.5)
 	retreat.windup = 1.5
 	retreat.retreat_summons = [shade, shade, hunter, berserker, thorn, thorn, chalice, chalice] as Array[BossMinion]

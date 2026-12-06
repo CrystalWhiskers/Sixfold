@@ -9,6 +9,8 @@ extends Control
 ## anything else to swap. Everything here takes effect from the next wave.
 
 signal changed(message: String)
+## A unit dragged out of the Barracks and let go over the battlefield.
+signal field_drop(section: int, slot: int, global_pos: Vector2)
 
 const SLOT := 36.0
 const GAP := 4.0
@@ -128,7 +130,10 @@ func refresh_if_changed() -> void:
 	if barracks == null:
 		return
 	var grow := barracks.next_passive_in()
-	var key := [floori(barracks.supply), barracks.changes, ceili(grow) if not is_inf(grow) else -1]
+	var cds := 0
+	for k in barracks.drop_cd:
+		cds += ceili(float(barracks.drop_cd[k]))
+	var key := [floori(barracks.supply), barracks.changes, ceili(grow) if not is_inf(grow) else -1, cds]
 	if key == _last_key:
 		return
 	_last_key = key
@@ -213,6 +218,20 @@ func _draw() -> void:
 			if barracks.has_twin(s, i) >= 0:
 				# Has a twin in this section: lit gold, ready to merge.
 				draw_rect(r.grow(1.5), Color(1.0, 0.85, 0.35, 0.95), false, 2.0)
+			var cd := barracks.drop_left(s, i)
+			if cd > 0.0:
+				# Dropped onto the field lately: dimmed, with the seconds until it can go again.
+				var frac := clampf(cd / maxf(barracks.drop_cooldown_for(d), 0.01), 0.0, 1.0)
+				var shade := r
+				shade.position.y += r.size.y * (1.0 - frac)
+				shade.size.y = r.size.y * frac
+				draw_rect(shade, Color(0.0, 0.0, 0.0, 0.62), true)
+				var txt := str(ceili(cd))
+				var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+				draw_string_outline(font, r.get_center() + Vector2(-tw * 0.5, 5.0), txt,
+					HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color(0, 0, 0, 0.95))
+				draw_string(font, r.get_center() + Vector2(-tw * 0.5, 5.0), txt,
+					HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1.0, 0.85, 0.6))
 	if _drag_from.x >= 0:
 		var d := barracks.at(_drag_from.x, _drag_from.y)
 		if d != null:
@@ -288,6 +307,9 @@ func _gui_input(event: InputEvent) -> void:
 		elif _drag_from.x >= 0:
 			var from := _drag_from
 			_drag_from = Vector2i(-1, -1)
+			if at.x < 0 and not Rect2(Vector2.ZERO, size).has_point(event.position):
+				# Let go outside the Barracks: over the battlefield, it is a drop.
+				field_drop.emit(from.x, from.y, event.global_position)
 			if at.x >= 0:
 				var what := barracks.drop(from.x, from.y, at.x, at.y)
 				if what == "merged":

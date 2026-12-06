@@ -1649,6 +1649,26 @@ func _spawn(e: Dictionary, cell: Vector2i, zone: int) -> void:
 	})
 
 
+func drop_unit(base: UnitData, cell: Vector2i) -> UnitInstance:
+	## A unit dropped straight onto the field from the Barracks: it lands on `cell`,
+	## or the nearest free tile to it, with the same upgrades and spawn protection
+	## as a wave unit. Null when it could not land (the fight is over, no room).
+	if base == null or boss == null or not boss.is_alive() or sim.is_finished():
+		return null
+	var at := cell
+	if not sim.board.in_bounds(at) or not sim.board.is_empty(at) or BoardModel.is_blocked(at):
+		at = _nearest_free(cell, Vector2i(-1, -1))
+	if at == Vector2i(-1, -1) or not sim.board.in_bounds(at):
+		return null
+	var before := sim._pending_units.size()
+	_spawn({data = base}, at, zone_of_cell(at))
+	if sim._pending_units.size() == before:
+		return null
+	var u: UnitInstance = sim._pending_units.back()
+	sim._emit("unit_dropped", {uid = u.uid, cell = at})
+	return u
+
+
 func living_army() -> int:
 	var n := 0
 	for u in sim._units:
