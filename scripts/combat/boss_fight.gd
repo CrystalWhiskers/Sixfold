@@ -159,6 +159,9 @@ func shape_boss_damage(amount: float, source: UnitInstance) -> float:
 	if source != null and source.team == player_team() and out > 0.0 and posture_cd <= 0.0:
 		# Her posture: enough damage and she reels (see _check_posture).
 		posture += out
+	if source != null and source.team == player_team() and out > 0.0 and not source.boss \
+			and not source.structure and source.is_alive():
+		_reflect_petals(source, out)
 	return out
 
 
@@ -809,6 +812,163 @@ var posture_cd := 0.0
 var staggers := 0
 
 
+# --- Petals ---------------------------------------------------------------------
+#
+# A boss with petals (the Hollow Bloom) grows passive powers as the fight goes on.
+# Each blooms at a share of her health (or at a time in her music) and brings a bud
+# onto the field; destroy the bud and the petal withers — its power is gone, and she
+# reels.
+
+## index -> state: "dormant", "bloomed", "withered".
+var petal_state: Dictionary = {}
+## uid of a bud -> the index of its petal.
+var _buds: Dictionary = {}
+## uid of a bud -> the bud itself (it is still pending when it first appears).
+var _bud_units: Dictionary = {}
+## index -> modifiers a petal put on her.
+var _petal_mods: Dictionary = {}
+var _pollen_left := 0.0
+
+
+func petal_count() -> int:
+	return data.petals.size() if data != null else 0
+
+
+func petals_bloomed() -> int:
+	var n := 0
+	for i in petal_state:
+		if petal_state[i] == "bloomed":
+			n += 1
+	return n
+
+
+func petal_active(kind: int) -> bool:
+	return _petal_of(kind) != null
+
+
+func _petal_of(kind: int) -> BossPetal:
+	for i in petal_state:
+		if petal_state[i] == "bloomed" and data.petals[i].kind == kind:
+			return data.petals[i]
+	return null
+
+
+func _tick_petals() -> void:
+	if data == null or data.petals.is_empty() or boss == null or not boss.is_alive():
+		return
+	var frac := boss.current_hp / maxf(boss.stat(StatModifier.Stat.MAX_HP), 1.0)
+	for i in data.petals.size():
+		var p: BossPetal = data.petals[i]
+		var st: String = petal_state.get(i, "dormant")
+		if st == "dormant":
+			var by_time := p.bloom_time >= 0.0 and sim.elapsed >= p.bloom_time
+			if frac <= p.bloom_at_hp or by_time:
+				_bloom(i)
+	# A bud that has fallen withers its petal.
+	for uid in _buds.keys():
+		var bud: UnitInstance = _bud_units.get(uid, null)
+		if bud == null or not bud.is_alive():
+			var idx: int = _buds[uid]
+			_bud_units.erase(uid)
+			_buds.erase(uid)
+			_wither(idx)
+	# The powers that act on their own.
+	var root := _petal_of(BossPetal.Kind.ROOT)
+	if root != null and boss.state != UnitInstance.State.MOVING:
+		heal_boss(boss.stat(StatModifier.Stat.MAX_HP) * root.power * CombatSim.TICK)
+	var pollen := _petal_of(BossPetal.Kind.POLLEN)
+	if pollen != null and data.swarm_kind != null:
+		_pollen_left -= CombatSim.TICK
+		if _pollen_left <= 0.0:
+			_pollen_left = maxf(pollen.period, 1.0)
+			var cells: Array[Vector2i] = []
+			for k in maxi(int(pollen.power), 1):
+				if minions_alive() + cells.size() >= summon_ceiling():
+					break
+				var c := _nearest_free(boss.cell + Vector2i(sim.rng.randi_range(-3, 3), 3), Vector2i(-1, -1))
+				if c == Vector2i(-1, -1) or cells.has(c):
+					continue
+				cells.append(c)
+				_summon_marks.append({cell = c, left = data.summon_warning, power = 1.0,
+					kind = data.swarm_kind})
+			if not cells.is_empty():
+				sim._emit("boss_summon", {uid = boss.uid, cells = cells, seconds = data.summon_warning,
+					cell = boss.cell, swarm = true})
+
+
+func _bloom(i: int) -> void:
+	var p: BossPetal = data.petals[i]
+	petal_state[i] = "bloomed"
+	if p.kind == BossPetal.Kind.GALE:
+		var m := StatModifier.make(StatModifier.Stat.ATTACK_SPEED, StatModifier.Mode.PERCENT, p.power)
+		boss.add_battle_modifier(m)
+		_petal_mods[i] = [m]
+	if p.kind == BossPetal.Kind.POLLEN:
+		_pollen_left = 2.0
+	var bud_cell := Vector2i(-1, -1)
+	if p.bud != null:
+		bud_cell = _bud_cell()
+		if bud_cell != Vector2i(-1, -1):
+			var bud := _spawn_minion(bud_cell, 1.0, p.bud)
+			if bud != null:
+				_buds[bud.uid] = i
+				_bud_units[bud.uid] = bud
+	sim._emit("petal_bloom", {uid = boss.uid, index = i, name = p.display_name, kind = p.kind,
+		note = p.note, color = p.color, cell = bud_cell, count = petals_bloomed()})
+
+
+func _wither(i: int) -> void:
+	if petal_state.get(i, "") != "bloomed":
+		return
+	var p: BossPetal = data.petals[i]
+	petal_state[i] = "withered"
+	for m in _petal_mods.get(i, []):
+		boss.battle_modifiers.erase(m)
+	_petal_mods.erase(i)
+	# She reels at her next free moment: the bud's loss fills her posture.
+	if data.posture_damage > 0.0 and posture_cd <= 0.0:
+		posture = maxf(posture, data.posture_damage)
+	sim._emit("petal_wither", {uid = boss.uid, index = i, name = p.display_name,
+		cell = boss.cell, count = petals_bloomed()})
+
+
+func _bud_cell() -> Vector2i:
+	## A free tile of the field at the right distance from her, at random.
+	var options: Array[Vector2i] = []
+	for y in range(HUB_ROWS, HEIGHT):
+		for x in WIDTH:
+			var c := Vector2i(x, y)
+			var d := BoardModel.box_distance(c, boss.cell)
+			if d < data.bud_min_range or d > data.bud_max_range:
+				continue
+			if not sim.board.is_empty(c) or BoardModel.is_blocked(c):
+				continue
+			options.append(c)
+	if options.is_empty():
+		return _nearest_free(boss.cell + Vector2i(0, data.bud_min_range), Vector2i(-1, -1))
+	return options[sim.rng.randi_range(0, options.size() - 1)]
+
+
+func _reflect_petals(source: UnitInstance, amount: float) -> void:
+	## The thorn petal hurts melee strikers back; the mirror petal, shooters.
+	var p := _petal_of(BossPetal.Kind.MIRROR if source.is_ranged() else BossPetal.Kind.THORN)
+	if p == null or p.power <= 0.0:
+		return
+	sim._damage(source, amount * p.power, boss, true, false, false)
+
+
+func on_the_beat(windup: float, telegraph: float) -> float:
+	## A wound-up move's charge, stretched so its blow lands exactly on a beat of her
+	## music. Unchanged for a boss without a tempo.
+	if data == null or data.music_bpm <= 0.0:
+		return windup
+	var beat := 60.0 / data.music_bpm
+	var land := sim.elapsed + windup + telegraph
+	var k := ceilf((land - data.music_offset) / beat - 0.0001)
+	var on := data.music_offset + k * beat
+	return windup + maxf(on - land, 0.0)
+
+
 func _check_posture() -> void:
 	if posture_cd > 0.0:
 		posture_cd = maxf(posture_cd - CombatSim.TICK, 0.0)
@@ -994,10 +1154,11 @@ func _mark(mv: BossMove, step := 0, wound := false) -> void:
 	## name is up, and only then do the tiles get marked. Three beats in all —
 	## charge, mark, blow.
 	if step == 0 and not wound and mv.windup > 0.0:
-		marked = {move = mv, windup = true, left = mv.windup, cells = [] as Array[Vector2i]}
+		var wind := on_the_beat(mv.windup, mv.telegraph)
+		marked = {move = mv, windup = true, left = wind, cells = [] as Array[Vector2i]}
 		boss.target = null
 		sim._emit("boss_windup", {uid = boss.uid, move = mv.id, name = mv.display_name,
-			seconds = mv.windup, cell = boss.cell, phase = phase})
+			seconds = wind, cell = boss.cell, phase = phase})
 		return
 	if mv.shape == BossMove.Shape.RETREAT:
 		if bar_of(boss.current_hp).x <= 0.0:
@@ -1349,6 +1510,12 @@ func _strike() -> void:
 	if not executed.is_empty():
 		sim._emit("boss_execute", {uid = boss.uid, name = mv.display_name, cells = executed,
 			tier = doomed, cell = boss.cell})
+	if petal_active(BossPetal.Kind.EMBER) and not is_big(mv):
+		# The ember petal: her ordinary blows leave the ground burning.
+		var ember := _petal_of(BossPetal.Kind.EMBER)
+		_blazes.append({cells = cells, left = 3.0, tick = 0.0, soul = false,
+			dps = boss.stat(StatModifier.Stat.ATTACK_DAMAGE) * ember.power})
+		sim._emit("boss_blaze", {uid = boss.uid, cells = cells, seconds = 3.0, name = ember.display_name})
 	if mv.shape == BossMove.Shape.DASH or mv.shape == BossMove.Shape.LEAP \
 			or mv.shape == BossMove.Shape.ONRUSH:
 		_land(mv, cells, aim)
@@ -1429,6 +1596,7 @@ func tick() -> void:
 			boss.current_hp = top
 	_check_gate()
 	_check_posture()
+	_tick_petals()
 	if in_stance():
 		_tick_stance()
 	elif bool(marked.get("windup", false)):

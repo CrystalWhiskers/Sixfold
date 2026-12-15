@@ -82,7 +82,9 @@ var _results: Control = null
 
 
 func _ready() -> void:
-	boss_data = load(BOSS_PATH) as BossData
+	boss_data = load(GameSetup.boss_path()) as BossData
+	if boss_data == null:
+		boss_data = load(BOSS_PATH) as BossData
 	boss_data = BossDifficulty.apply(boss_data, GameSetup.boss_difficulty)
 	# The boss's own music from the moment the mode opens: phase one's track on the
 	# setup screen, carrying straight on into the fight. Only when that file is not
@@ -406,6 +408,12 @@ func _on_event(e: Dictionary) -> void:
 			if bool(e.get("edge", false)):
 				return  # her steady trickle at the edge is not news every time
 			_status.text = ("%s calls a swarm of thralls!" if bool(e.get("swarm", false)) else ("%s's Stalkers close in on your ranged units from the edge!" if bool(e.get("flank", false)) else "%s calls her shades — stay out of the circles!")) % boss_data.display_name
+		"petal_bloom":
+			_status.text = "%s blooms: %s. Destroy its bud on the field to wither it!" % [
+				String(e.name), String(e.get("note", ""))]
+		"petal_wither":
+			_status.text = "%s withers — its power is gone, and %s reels." % [String(e.name),
+				boss_data.display_name]
 		"boss_retreat":
 			if bool(e.get("gate", false)):
 				_status.text = "%s hits her health gate — she can't be hurt while she recovers. Clear her summons!" % boss_data.display_name
@@ -915,9 +923,12 @@ func boss_stats_text() -> String:
 	var regen := b.stat(StatModifier.Stat.MAX_HP) * p.regen
 	var steal := b.stat(StatModifier.Stat.LIFESTEAL)
 	var cap := fight.max_hit()
-	return "Boss  ATK %d (x%.2f)  ·  SPD x%.2f  ·  Regen %d/s  ·  Steal %d%%  ·  Hit cap %s  ·  Ranged -%d%%" % [
+	var line := "Boss  ATK %d (x%.2f)  ·  SPD x%.2f  ·  Regen %d/s  ·  Steal %d%%  ·  Hit cap %s  ·  Ranged -%d%%" % [
 		roundi(atk), atk / base, spd, roundi(regen), roundi(steal * 100.0),
 		"none" if is_inf(cap) else str(roundi(cap)), roundi((p.ranged_resist if p.ranged_resist > 0.0 else boss_data.ranged_resist) * 100.0)]
+	if fight.petal_count() > 0:
+		line += "  ·  Petals %d/%d" % [fight.petals_bloomed(), fight.petal_count()]
+	return line
 
 
 func _lanes_standing() -> bool:

@@ -98,6 +98,7 @@ func _ready() -> void:
 	column.add_child(_build_scroll())
 	column.add_child(_build_playlist())
 	column.add_child(_build_boss_toggle())
+	column.add_child(_build_boss_choice())
 	column.add_child(_build_difficulty())
 	column.add_child(_build_army_limit_toggle())
 
@@ -580,6 +581,7 @@ func open() -> void:
 	_refresh_volume()
 	_refresh_portraits()
 	_refresh_tiers()
+	_refresh_boss_choice()
 	_refresh_difficulty()
 	_refresh_army_limit()
 	_refresh_tracks()
@@ -595,6 +597,43 @@ func _on_done() -> void:
 		_scroll_demo._on_done()
 	visible = false
 	closed.emit()
+
+
+var _boss_choice_buttons: Array[Button] = []
+
+
+func _build_boss_choice() -> Control:
+	## Boss defence: which boss you face.
+	var box := VBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 6)
+	box.add_child(_heading("Boss defence: boss"))
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 8)
+	box.add_child(row)
+	var group := ButtonGroup.new()
+	_boss_choice_buttons.clear()
+	for i in GameSetup.BOSSES.size():
+		var b := Button.new()
+		b.text = String(GameSetup.BOSSES[i][0])
+		b.custom_minimum_size = Vector2(PANEL_WIDTH * 0.40, 32.0)
+		b.add_theme_font_size_override("font_size", 13)
+		b.toggle_mode = true
+		b.button_group = group
+		b.pressed.connect(Audio.play_confirm)
+		b.pressed.connect(func():
+			GameSetup.boss_choice = i
+			_refresh_boss_choice())
+		row.add_child(b)
+		_boss_choice_buttons.append(b)
+	_refresh_boss_choice()
+	return box
+
+
+func _refresh_boss_choice() -> void:
+	for i in _boss_choice_buttons.size():
+		_boss_choice_buttons[i].set_pressed_no_signal(i == GameSetup.boss_choice)
 
 
 var _difficulty_buttons: Array[Button] = []

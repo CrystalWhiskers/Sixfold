@@ -190,6 +190,22 @@ func _apply(e: Dictionary) -> void:
 				struck.append(c)
 			_view.flash_cells(struck, Color(1.0, 0.35, 0.25, 0.75), 0.30)
 			Audio.play_boss_slam()
+		"petal_bloom", "petal_wither":
+			var pv := _view.view_for(int(e.uid))
+			var bloomed: bool = e.kind == "petal_bloom"
+			if pv != null:
+				pv.bloom_petals[int(e.index)] = [e.get("color", Color(0.8, 0.6, 0.9)) if bloomed
+					else (pv.bloom_petals.get(int(e.index), [Color.GRAY])[0]),
+					"bloomed" if bloomed else "withered"]
+				pv.queue_redraw()
+			_view.spawn_label(_at(int(e.uid), Vector2i.ZERO),
+				(String(e.name).to_upper() + (" BLOOMS" if bloomed else " WITHERS")),
+				e.get("color", Color(0.8, 0.6, 0.9)) if bloomed else Color(0.75, 0.75, 0.7))
+			if bloomed:
+				Audio.play_boss_charge()
+				var bud_at: Vector2i = e.get("cell", Vector2i(-1, -1))
+				if bud_at.x >= 0:
+					_view.flash_cells([bud_at] as Array[Vector2i], Color(e.color, 0.45), 1.5)
 		"boss_phase":
 			_view.spawn_label(_at(int(e.uid), e.cell), String(e.name).to_upper(),
 				Color(1.0, 0.40, 0.36))

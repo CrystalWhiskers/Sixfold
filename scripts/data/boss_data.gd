@@ -145,6 +145,16 @@ extends Resource
 ## dropped again.
 @export var drop_cooldown_base: float = 0.0
 @export var drop_cooldown_per_tier: float = 0.0
+## Petals (the Hollow Bloom): passive powers she grows during the fight, each with a
+## bud on the field the army can destroy to wither it. Empty for a boss without them.
+@export var petals: Array[BossPetal] = []
+## Where her petals' buds grow: this many tiles from her, at least and at most.
+@export var bud_min_range: int = 4
+@export var bud_max_range: int = 8
+## Her music: beats a minute and the time of the first beat in the track. With a BPM
+## set, the blow of every wound-up move lands exactly on a beat. 0 for none.
+@export var music_bpm: float = 0.0
+@export var music_offset: float = 0.0
 ## The first phase (0-based) flankers come in; 1 keeps them out of phase 1.
 @export var flank_from_phase: int = 0
 ## A shade arrives with a blast: this many of its own hits to every one of the army

@@ -217,6 +217,7 @@ func _initialize() -> void:
 	_test_every_ability_has_an_icon()
 	_test_bannerman()
 	_test_attack_range_preview()
+	_test_hollow_bloom()
 	_test_fast_pathfinder_matches()
 	_test_mirror_matchup_is_fair()
 
@@ -15565,6 +15566,83 @@ func _mix(s: AudioStream, at: float, n: int) -> PackedVector2Array:
 
 func _audio_script() -> GDScript:
 	return load("res://autoload/audio.gd") as GDScript
+
+
+func _test_hollow_bloom() -> void:
+	_section("The Hollow Bloom: six petals, each with a bud to cut down")
+	var bloom := load("res://data/boss/hollow_bloom.tres") as BossData
+	var arb := load("res://data/boss/arbiter.tres") as BossData
+	_check("she exists, with six petals of six different powers",
+		bloom != null and bloom.petals.size() == 6, "%d petals" % (bloom.petals.size() if bloom else -1))
+	if bloom == null:
+		return
+	var kinds := {}
+	var buds := true
+	for p in bloom.petals:
+		kinds[p.kind] = true
+		if p.bud == null or p.bud.can_move or p.bud.can_attack:
+			buds = false
+	_check("every petal has its own power and a bud that only stands there", kinds.size() == 6 and buds)
+	_check("she is her own boss: own name, own look, and the Arbiter is untouched",
+		bloom.id == &"hollow_bloom" and bloom.display_name != arb.display_name
+		and arb.petals.is_empty() and arb.display_name == "The Vermilion Arbiter")
+	_check("her music is kept off the Arbiter's themes until hers is added",
+		bloom.phases.all(func(ph): return ph.music_path.is_empty()) and bloom.music_bpm > 0.0)
+	var s := _boss_board([["warden", "archer"], [], []], bloom.duplicate(true))
+	var bf: BossFight = s.bf
+	var sim: CombatSim = s.sim
+	sim._absorb_new_units()
+	var full := bf.boss.stat(StatModifier.Stat.MAX_HP)
+	var spd0 := bf.boss.stat(StatModifier.Stat.ATTACK_SPEED)
+	_check("she starts with no petals", bf.petals_bloomed() == 0)
+	bf.boss.current_hp = full * (bf.data.petals[0].bloom_at_hp - 0.01)
+	bf._tick_petals()
+	sim._absorb_new_units()
+	var bud: UnitInstance = null
+	for uid in bf._bud_units:
+		bud = bf._bud_units[uid]
+	_check("lose enough health and her first petal blooms, with a bud on the field",
+		bf.petals_bloomed() == 1 and bud != null and bud.is_alive() and bud.team == bf.boss_team()
+		and not _kind_events(sim, "petal_bloom").is_empty(),
+		"bloomed %d, bud %s, buds %s, state %s" % [bf.petals_bloomed(), str(bud), str(bf._buds), str(bf.petal_state)])
+	_check("and its power is hers: the gale petal quickens her",
+		bf.boss.stat(StatModifier.Stat.ATTACK_SPEED) > spd0 + 0.01)
+	if bud != null:
+		sim._damage(bud, 1.0e7, bf.boss.target if bf.boss.target != null else bf.crystals[0])
+		bud.current_hp = 0.0
+		bud.state = UnitInstance.State.DEAD
+	bf._tick_petals()
+	_check("cut the bud down and the petal withers: power gone, and she will reel",
+		bf.petal_state.get(0, "") == "withered" and is_equal_approx(bf.boss.stat(StatModifier.Stat.ATTACK_SPEED), spd0)
+		and bf.posture >= bf.data.posture_damage and not _kind_events(sim, "petal_wither").is_empty())
+	# Thorn: melee blows on her come back at the striker.
+	var melee: UnitInstance = null
+	for u in sim._units:
+		if u.is_alive() and u.data.id == &"warden":
+			melee = u
+	bf._bloom(1)
+	if melee != null:
+		melee.shield = 0.0
+		var h0 := melee.current_hp
+		bf._spawned_at.clear()
+		sim._damage(bf.boss, 200.0, melee)
+		_check("the thorn petal hurts a melee striker back", melee.current_hp < h0,
+			"%.0f -> %.0f" % [h0, melee.current_hp])
+	# Root: she mends while she stands still.
+	bf._bloom(5)
+	bf.boss.current_hp = full * 0.5
+	bf.boss.state = UnitInstance.State.IDLE
+	var hp_r := bf.boss.current_hp
+	bf._tick_petals()
+	_check("the root petal mends her while she stands still", bf.boss.current_hp > hp_r)
+	# The beat: a wound-up move's blow lands on a beat of her music.
+	var beat := 60.0 / bf.data.music_bpm
+	sim.elapsed = 13.37
+	var wind := bf.on_the_beat(1.5, 1.2)
+	var land := sim.elapsed + wind + 1.2 - bf.data.music_offset
+	_check("her big moves land on the beat of her music",
+		wind >= 1.5 and absf(land / beat - roundf(land / beat)) < 0.01, "lands at %.3fs" % land)
+	BoardModel.reset_map()
 
 
 func _test_attack_range_preview() -> void:

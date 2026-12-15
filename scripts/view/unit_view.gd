@@ -109,6 +109,8 @@ const EMBER_ID := &"ember_caster"
 
 
 static func is_summon_icon(id: StringName) -> bool:
+	if String(id).begins_with("bud_"):
+		return true
 	return id in [SHADE_ID, THORN_ID, CHALICE_ID, HEADHUNTER_ID, BERSERKER_ID, THRALL_ID, STALKER_ID,
 		EMBER_ID]
 
@@ -787,7 +789,89 @@ func _boss_crown(top: float, width: float, spikes: int, alpha: float) -> void:
 			Color(1.0, 0.25, 0.20, alpha))
 
 
+## The Hollow Bloom's petals as the view knows them: index -> [colour, "bloomed" or
+## "withered"], set from "petal_bloom" and "petal_wither" events.
+var bloom_petals: Dictionary = {}
+
+
+func _draw_bloom() -> void:
+	## The Hollow Bloom: a hollow dark heart ringed with her petals — one for every
+	## petal that has bloomed, in its own colour, and a grey stub where one withered.
+	## Larger and darker with each phase.
+	var half := tile_size * 0.5
+	var alpha := death_t if dying else 1.0
+	var ph := boss_phase
+	var t := Time.get_ticks_msec() * 0.001
+	# As big as the Arbiter at the same phase: she fills her tile and spills over it.
+	var h := (half + tile_size * float(BOSS_GROWTH[ph])) * 1.45
+	# Leaves behind her.
+	for side in [-1.0, 1.0]:
+		var base := Vector2(0, h * 0.55)
+		draw_colored_polygon(PackedVector2Array([base, base + Vector2(1.05 * side, 0.15) * h,
+			base + Vector2(0.55 * side, 0.55) * h]), Color(0.22, 0.42, 0.22, 0.9 * alpha))
+	# Six petal places round the heart.
+	for i in 6:
+		var a := -PI * 0.5 + TAU * float(i) / 6.0 + 0.05 * sin(t * 1.5 + float(i))
+		var dir := Vector2(cos(a), sin(a))
+		var side := Vector2(-dir.y, dir.x)
+		var st: Array = bloom_petals.get(i, [])
+		var col: Color
+		var reach := 0.9
+		if st.is_empty():
+			col = Color(0.30, 0.24, 0.34, 0.55)  # not yet grown: a dim bud of a petal
+			reach = 0.55
+		elif String(st[1]) == "withered":
+			col = Color(0.35, 0.33, 0.30, 0.8)
+			reach = 0.5
+		else:
+			col = st[0]
+			reach = 1.0 + 0.06 * sin(t * 3.0 + float(i))
+		col.a *= alpha
+		var tip := dir * h * reach
+		# A broad teardrop petal: widest two thirds of the way out.
+		var pts := PackedVector2Array()
+		for k in 13:
+			var u := float(k) / 12.0
+			var along := lerpf(0.2, reach, u)
+			var width := sin(u * PI) * 0.34 * (0.6 + 0.4 * u)
+			pts.append(dir * h * along + side * h * width)
+		for k in range(12, -1, -1):
+			var u := float(k) / 12.0
+			var along := lerpf(0.2, reach, u)
+			var width := sin(u * PI) * 0.34 * (0.6 + 0.4 * u)
+			pts.append(dir * h * along - side * h * width)
+		draw_colored_polygon(pts, col)
+		draw_polyline(pts, Color(col.darkened(0.45), 0.8 * alpha), 1.2)
+	# The hollow heart.
+	var heart := Color(0.16, 0.08, 0.20, alpha).lerp(Color(0.05, 0.0, 0.06, alpha), float(ph) / 3.0)
+	draw_circle(Vector2.ZERO, h * 0.36, Color(0.55, 0.40, 0.75, 0.85 * alpha))
+	draw_circle(Vector2.ZERO, h * 0.30, heart)
+	var glow := 0.5 + 0.5 * sin(t * 2.5)
+	draw_circle(Vector2.ZERO, h * 0.12, Color(0.85, 0.55, 1.0, (0.35 + 0.4 * glow) * alpha))
+	if held != HELD_NONE:
+		draw_arc(Vector2.ZERO, h * 1.05, 0.0, TAU, 32, Color(0.60, 0.82, 0.95, 0.9 * alpha), 2.0)
+	if flash > 0.0:
+		draw_circle(Vector2.ZERO, h * 0.9, Color(1, 1, 1, 0.4 * flash))
+
+
+func _draw_bud(body: Rect2, alpha: float) -> void:
+	## A petal's bud on the field: a closed flower bud in the petal's colour on a stem.
+	var c := body.get_center()
+	var s := body.size.x * 0.5 * 0.9
+	draw_circle(c, s * 0.82, Color(0.10, 0.12, 0.08, 0.92 * alpha))
+	draw_line(c + Vector2(0, s * 0.75), c + Vector2(0, s * 0.05), Color(0.30, 0.60, 0.30, alpha),
+		maxf(s * 0.10, 1.5))
+	var col := unit.data.accent
+	col.a = alpha
+	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -s * 0.75), c + Vector2(s * 0.42, -s * 0.15),
+		c + Vector2(0, s * 0.15), c + Vector2(-s * 0.42, -s * 0.15)]), col)
+	draw_line(c + Vector2(0, -s * 0.65), c + Vector2(0, s * 0.1), Color(col.darkened(0.4), alpha), 1.5)
+
+
 func _draw_boss() -> void:
+	if unit != null and unit.data != null and unit.data.id == &"hollow_bloom":
+		_draw_bloom()
+		return
 	## The boss fills its tile and spills over it, and changes with every phase:
 	##   First Blade    — a lacquered red plate, one blade and her spear behind it.
 	##   Twin Blades    — a second blade crossing the first, gold trim, a little larger.
@@ -967,6 +1051,8 @@ func _draw() -> void:
 	elif unit.data.id == EMBER_ID:
 		_draw_ember(body, alpha)
 		_draw_summon_tier(body, alpha)
+	elif String(unit.data.id).begins_with("bud_"):
+		_draw_bud(body, alpha)
 	else:
 		# Its short name, not an initial: with seven units starting "S" a single
 		# letter told nobody anything. Unique across the roster — see short_name().

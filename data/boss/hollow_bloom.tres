@@ -1,0 +1,764 @@
+[gd_resource type="Resource" script_class="BossData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/boss_minion.gd" id="1_yva6o"]
+[ext_resource type="Script" path="res://scripts/data/boss_move.gd" id="2_4h3hd"]
+[ext_resource type="Script" path="res://scripts/data/boss_petal.gd" id="3_pqpjl"]
+[ext_resource type="Script" path="res://scripts/data/boss_phase.gd" id="4_rmu3f"]
+[ext_resource type="Script" path="res://scripts/data/boss_data.gd" id="5_7a38d"]
+[ext_resource type="Resource" path="res://data/boss/upgrades.tres" id="6_quyr3"]
+
+[sub_resource type="Resource" id="Resource_ohnai"]
+script = ExtResource("1_yva6o")
+id = &"stalker"
+display_name = "Creeper"
+max_hp = 260.0
+attack_damage = 45.0
+attack_speed = 1.3
+move_time = 0.45
+targeting = 3
+accent = Color(0.4, 0.3, 0.55, 1)
+
+[sub_resource type="Resource" id="Resource_ce5d6"]
+script = ExtResource("1_yva6o")
+id = &"crimson_shade"
+display_name = "Sprout"
+max_hp = 420.0
+attack_damage = 35.0
+burst_mult = 2.5
+accent = Color(0.45, 0.75, 0.4, 1)
+
+[sub_resource type="Resource" id="Resource_45sfj"]
+script = ExtResource("1_yva6o")
+id = &"headhunter"
+display_name = "Stalk Hunter"
+attack_damage = 60.0
+attack_speed = 1.2
+move_time = 0.5
+targeting = 1
+soul_taker = true
+accent = Color(0.3, 0.55, 0.25, 1)
+
+[sub_resource type="Resource" id="Resource_vf5c4"]
+script = ExtResource("1_yva6o")
+id = &"berserker"
+display_name = "Bramble Brute"
+max_hp = 600.0
+attack_damage = 30.0
+attack_speed = 0.8
+move_time = 0.7
+targeting = 2
+cleave_radius = 1
+accent = Color(0.45, 0.4, 0.2, 1)
+
+[sub_resource type="Resource" id="Resource_25rgn"]
+script = ExtResource("1_yva6o")
+id = &"scarlet_thorn"
+display_name = "Thornspitter"
+max_hp = 240.0
+attack_damage = 30.0
+attack_speed = 0.9
+move_time = 0.85
+attack_range = 3
+ranged = true
+accent = Color(0.6, 0.8, 0.35, 1)
+
+[sub_resource type="Resource" id="Resource_3efqk"]
+script = ExtResource("1_yva6o")
+id = &"blood_chalice"
+display_name = "Sap Pod"
+max_hp = 700.0
+attack_damage = 0.0
+attack_speed = 0.5
+can_move = false
+can_attack = false
+heal_boss = 0.003
+accent = Color(0.7, 0.6, 0.25, 1)
+
+[sub_resource type="Resource" id="Resource_31n40"]
+script = ExtResource("2_4h3hd")
+id = &"crimson_recovery"
+display_name = "Deep Rooting"
+shape = 12
+reach = 0
+span = 0
+damage_mult = 0.0
+telegraph = 0.5
+retreat_seconds = 30.0
+retreat_heal = 0.0015
+retreat_vulnerability = 0.0
+retreat_attack = 0.2
+retreat_summons = Array[ExtResource("1_yva6o")]([SubResource("Resource_ce5d6"), SubResource("Resource_ce5d6"), SubResource("Resource_ce5d6"), SubResource("Resource_45sfj"), SubResource("Resource_45sfj"), SubResource("Resource_vf5c4"), SubResource("Resource_vf5c4"), SubResource("Resource_25rgn"), SubResource("Resource_25rgn"), SubResource("Resource_25rgn"), SubResource("Resource_3efqk"), SubResource("Resource_3efqk")])
+
+[sub_resource type="Resource" id="Resource_pg0g7"]
+script = ExtResource("1_yva6o")
+id = &"bud_gale"
+display_name = "Gale Petal Bud"
+max_hp = 2500.0
+attack_damage = 0.0
+can_move = false
+can_attack = false
+accent = Color(0.65, 0.9, 0.95, 1)
+
+[sub_resource type="Resource" id="Resource_rk50r"]
+script = ExtResource("3_pqpjl")
+id = &"gale"
+display_name = "Gale Petal"
+note = "she attacks 35% faster"
+color = Color(0.65, 0.9, 0.95, 1)
+power = 0.35
+bloom_at_hp = 0.95
+bud = SubResource("Resource_pg0g7")
+
+[sub_resource type="Resource" id="Resource_0ppox"]
+script = ExtResource("1_yva6o")
+id = &"bud_thorn"
+display_name = "Thorn Petal Bud"
+max_hp = 2500.0
+attack_damage = 0.0
+can_move = false
+can_attack = false
+accent = Color(0.45, 0.75, 0.35, 1)
+
+[sub_resource type="Resource" id="Resource_6o0k4"]
+script = ExtResource("3_pqpjl")
+id = &"thorn"
+display_name = "Thorn Petal"
+kind = 1
+note = "melee blows on her hurt the striker for 25%"
+color = Color(0.45, 0.75, 0.35, 1)
+power = 0.25
+bloom_at_hp = 0.82
+bud = SubResource("Resource_0ppox")
+
+[sub_resource type="Resource" id="Resource_l4vku"]
+script = ExtResource("1_yva6o")
+id = &"bud_ember"
+display_name = "Ember Petal Bud"
+max_hp = 2500.0
+attack_damage = 0.0
+can_move = false
+can_attack = false
+accent = Color(0.98, 0.55, 0.25, 1)
+
+[sub_resource type="Resource" id="Resource_1o5lr"]
+script = ExtResource("3_pqpjl")
+id = &"ember"
+display_name = "Ember Petal"
+kind = 0
+note = "her ordinary blows leave the ground burning"
+color = Color(0.98, 0.55, 0.25, 1)
+power = 0.5
+bloom_at_hp = 0.68
+bud = SubResource("Resource_l4vku")
+
+[sub_resource type="Resource" id="Resource_fcmsh"]
+script = ExtResource("1_yva6o")
+id = &"bud_mirror"
+display_name = "Mirror Petal Bud"
+max_hp = 2500.0
+attack_damage = 0.0
+can_move = false
+can_attack = false
+accent = Color(0.8, 0.8, 0.95, 1)
+
+[sub_resource type="Resource" id="Resource_iv0h3"]
+script = ExtResource("3_pqpjl")
+id = &"mirror"
+display_name = "Mirror Petal"
+kind = 2
+note = "ranged blows on her come back at the shooter for 25%"
+color = Color(0.8, 0.8, 0.95, 1)
+power = 0.25
+bloom_at_hp = 0.52
+bud = SubResource("Resource_fcmsh")
+
+[sub_resource type="Resource" id="Resource_tjbtr"]
+script = ExtResource("1_yva6o")
+id = &"bud_pollen"
+display_name = "Pollen Petal Bud"
+max_hp = 2500.0
+attack_damage = 0.0
+can_move = false
+can_attack = false
+accent = Color(0.95, 0.85, 0.35, 1)
+
+[sub_resource type="Resource" id="Resource_nvmof"]
+script = ExtResource("3_pqpjl")
+id = &"pollen"
+display_name = "Pollen Petal"
+kind = 4
+note = "four seedlings sprout round her every 14 seconds"
+color = Color(0.95, 0.85, 0.35, 1)
+power = 4.0
+period = 14.0
+bloom_at_hp = 0.36
+bud = SubResource("Resource_tjbtr")
+
+[sub_resource type="Resource" id="Resource_4cdhe"]
+script = ExtResource("1_yva6o")
+id = &"bud_root"
+display_name = "Root Petal Bud"
+max_hp = 2500.0
+attack_damage = 0.0
+can_move = false
+can_attack = false
+accent = Color(0.55, 0.35, 0.25, 1)
+
+[sub_resource type="Resource" id="Resource_slhvn"]
+script = ExtResource("3_pqpjl")
+id = &"root"
+display_name = "Root Petal"
+kind = 3
+note = "she regenerates while she stands still"
+color = Color(0.55, 0.35, 0.25, 1)
+power = 0.001
+bloom_at_hp = 0.2
+bud = SubResource("Resource_4cdhe")
+
+[sub_resource type="Resource" id="Resource_sdp7w"]
+script = ExtResource("2_4h3hd")
+id = &"crescent_sweep"
+display_name = "Vine Lash"
+reach = 3
+
+[sub_resource type="Resource" id="Resource_ctkmj"]
+script = ExtResource("2_4h3hd")
+id = &"falling_edge"
+display_name = "Root Spike"
+shape = 1
+reach = 6
+damage_mult = 2.5
+
+[sub_resource type="Resource" id="Resource_af18l"]
+script = ExtResource("2_4h3hd")
+id = &"crimson_arc"
+display_name = "Vine Arc"
+shape = 13
+reach = 4
+damage_mult = 2.5
+telegraph = 0.9
+legs = 1
+arc_degrees = 100.0
+
+[sub_resource type="Resource" id="Resource_yt58v"]
+script = ExtResource("2_4h3hd")
+id = &"longspear"
+display_name = "Thornspear"
+shape = 2
+reach = 7
+damage_mult = 3.0
+telegraph = 1.2
+max_hp_percent = 0.06
+
+[sub_resource type="Resource" id="Resource_aw3b6"]
+script = ExtResource("2_4h3hd")
+id = &"breach_dash"
+display_name = "Burrow Rush"
+shape = 3
+reach = 8
+
+[sub_resource type="Resource" id="Resource_gk2cc"]
+script = ExtResource("2_4h3hd")
+id = &"crimson_step"
+display_name = "Petal Step"
+shape = 3
+reach = 3
+damage_mult = 1.0
+telegraph = 0.5
+
+[sub_resource type="Resource" id="Resource_mpmyv"]
+script = ExtResource("4_rmu3f")
+display_name = "Seedling"
+gap = 3.0
+surround_cooldown = 30.0
+big_chance = 0.0
+ranged_resist = 0.3
+long_range_resist = 0.45
+moves = Array[ExtResource("2_4h3hd")]([SubResource("Resource_sdp7w"), SubResource("Resource_ctkmj"), SubResource("Resource_af18l"), SubResource("Resource_yt58v"), SubResource("Resource_aw3b6"), SubResource("Resource_gk2cc")])
+summons_on_start = 1
+summon_every = 30.0
+summon_count = 1
+minion_power = 0.7
+music_label = "Bloom 1"
+music_to = 91.6364
+
+[sub_resource type="Resource" id="Resource_7un3t"]
+script = ExtResource("2_4h3hd")
+id = &"twin_fang_cross"
+display_name = "Twin Stem Cross"
+shape = 7
+reach = 0
+span = 3
+damage_mult = 3.5
+telegraph = 1.6
+windup = 2.0
+
+[sub_resource type="Resource" id="Resource_5yh4t"]
+script = ExtResource("2_4h3hd")
+id = &"crossed_blades"
+display_name = "Twin Vines"
+reach = 4
+span = 2
+damage_mult = 2.5
+telegraph = 0.9
+
+[sub_resource type="Resource" id="Resource_dei01"]
+script = ExtResource("2_4h3hd")
+id = &"scything_sweep"
+display_name = "Scything Briar"
+shape = 13
+reach = 6
+telegraph = 0.7
+legs = 3
+arc_degrees = 70.0
+
+[sub_resource type="Resource" id="Resource_e42vr"]
+script = ExtResource("2_4h3hd")
+id = &"silencing_edict"
+display_name = "Wilting Hush"
+shape = 15
+reach = 6
+damage_mult = 0.0
+telegraph = 0.6
+
+[sub_resource type="Resource" id="Resource_j86ys"]
+script = ExtResource("2_4h3hd")
+id = &"crimson_cross"
+display_name = "Petal Cross"
+shape = 7
+reach = 0
+span = 3
+damage_mult = 3.0
+telegraph = 1.5
+windup = 2.5
+
+[sub_resource type="Resource" id="Resource_qeb3m"]
+script = ExtResource("2_4h3hd")
+id = &"gathering_storm"
+display_name = "Gathering Pollen"
+shape = 5
+reach = 0
+span = 0
+damage_mult = 0.0
+telegraph = 5.0
+finisher = SubResource("Resource_j86ys")
+
+[sub_resource type="Resource" id="Resource_2omyq"]
+script = ExtResource("2_4h3hd")
+id = &"hunting_sweep"
+display_name = "Seeking Bramble"
+shape = 11
+reach = 40
+span = 3
+damage_mult = 2.5
+telegraph = 1.4
+windup = 2.5
+hp_scaled = true
+
+[sub_resource type="Resource" id="Resource_ocp38"]
+script = ExtResource("2_4h3hd")
+id = &"scarlet_tide"
+display_name = "Pollen Tide"
+shape = 8
+reach = 1
+span = 9
+damage_mult = 0.8
+telegraph = 1.4
+windup = 2.0
+
+[sub_resource type="Resource" id="Resource_fmqrd"]
+script = ExtResource("4_rmu3f")
+display_name = "Unfurling"
+hp_threshold = 0.75
+entry_pause = 3.0
+entry_move = SubResource("Resource_7un3t")
+gap = 2.3
+haste = 1.25
+lifesteal = 0.03
+attack_bonus = 0.4
+regen = 0.0005
+surround_cooldown = 20.0
+big_chance = 0.12
+ranged_resist = 0.4
+long_range_resist = 0.55
+moves = Array[ExtResource("2_4h3hd")]([SubResource("Resource_5yh4t"), SubResource("Resource_af18l"), SubResource("Resource_gk2cc"), SubResource("Resource_sdp7w"), SubResource("Resource_dei01"), SubResource("Resource_yt58v"), SubResource("Resource_e42vr"), SubResource("Resource_qeb3m"), SubResource("Resource_ctkmj"), SubResource("Resource_aw3b6"), SubResource("Resource_5yh4t"), SubResource("Resource_af18l"), SubResource("Resource_gk2cc"), SubResource("Resource_sdp7w"), SubResource("Resource_dei01"), SubResource("Resource_2omyq"), SubResource("Resource_yt58v"), SubResource("Resource_e42vr"), SubResource("Resource_ctkmj"), SubResource("Resource_aw3b6"), SubResource("Resource_5yh4t"), SubResource("Resource_af18l"), SubResource("Resource_gk2cc"), SubResource("Resource_ocp38")])
+summons_on_start = 4
+summon_every = 16.0
+summon_count = 3
+minion_power = 1.1
+music_label = "Bloom 2"
+music_from = 91.6364
+music_to = 183.2727
+
+[sub_resource type="Resource" id="Resource_b6ydm"]
+script = ExtResource("2_4h3hd")
+id = &"rending_storm"
+display_name = "Rending Gale"
+shape = 13
+reach = 9
+damage_mult = 3.0
+telegraph = 0.8
+windup = 2.0
+legs = 4
+
+[sub_resource type="Resource" id="Resource_bcsgq"]
+script = ExtResource("2_4h3hd")
+id = &"heaven_split"
+display_name = "Canopy Crash"
+shape = 1
+reach = 8
+span = 3
+damage_mult = 4.5
+telegraph = 1.6
+hits_crystals = true
+max_hp_percent = 0.12
+
+[sub_resource type="Resource" id="Resource_xrkvc"]
+script = ExtResource("2_4h3hd")
+id = &"shockwave"
+display_name = "Spore Burst"
+shape = 8
+reach = 3
+span = 2
+damage_mult = 2.5
+telegraph = 1.4
+windup = 2.5
+hp_scaled = true
+
+[sub_resource type="Resource" id="Resource_34dn0"]
+script = ExtResource("2_4h3hd")
+id = &"crimson_pyre"
+display_name = "Rot Patch"
+shape = 14
+reach = 0
+span = 2
+damage_mult = 0.0
+blaze_seconds = 6.0
+
+[sub_resource type="Resource" id="Resource_jr8sv"]
+script = ExtResource("2_4h3hd")
+id = &"horizon_split"
+display_name = "Briar Wall"
+reach = 5
+span = 3
+damage_mult = 4.0
+telegraph = 1.6
+hits_crystals = true
+max_hp_percent = 0.1
+
+[sub_resource type="Resource" id="Resource_rqsb7"]
+script = ExtResource("2_4h3hd")
+id = &"pouncing_ruin"
+display_name = "Pouncing Root"
+shape = 4
+reach = 6
+damage_mult = 3.0
+telegraph = 1.2
+max_hp_percent = 0.08
+
+[sub_resource type="Resource" id="Resource_pkosx"]
+script = ExtResource("2_4h3hd")
+id = &"onrush"
+display_name = "Overgrowth"
+shape = 6
+reach = 0
+damage_mult = 4.0
+telegraph = 0.7
+windup = 2.5
+hp_scaled = true
+
+[sub_resource type="Resource" id="Resource_hjokl"]
+script = ExtResource("2_4h3hd")
+id = &"red_tide"
+display_name = "Rising Sap"
+shape = 5
+reach = 0
+span = 0
+damage_mult = 0.0
+telegraph = 5.0
+break_threshold = 4500.0
+finisher = SubResource("Resource_pkosx")
+
+[sub_resource type="Resource" id="Resource_mrvnc"]
+script = ExtResource("2_4h3hd")
+id = &"crimson_maelstrom"
+display_name = "Rot Maelstrom"
+shape = 14
+reach = 0
+span = 4
+damage_mult = 0.0
+telegraph = 1.2
+windup = 2.5
+blaze_seconds = 6.0
+blaze_dps = 1.0
+
+[sub_resource type="Resource" id="Resource_f2s3l"]
+script = ExtResource("2_4h3hd")
+id = &"crimson_retreat"
+display_name = "Rooting Retreat"
+shape = 12
+reach = 0
+span = 0
+damage_mult = 0.0
+telegraph = 0.5
+windup = 1.5
+retreat_summons = Array[ExtResource("1_yva6o")]([SubResource("Resource_ce5d6"), SubResource("Resource_ce5d6"), SubResource("Resource_45sfj"), SubResource("Resource_vf5c4"), SubResource("Resource_25rgn"), SubResource("Resource_25rgn"), SubResource("Resource_3efqk"), SubResource("Resource_3efqk")])
+
+[sub_resource type="Resource" id="Resource_5jur0"]
+script = ExtResource("2_4h3hd")
+id = &"blade_rain"
+display_name = "Thorn Rain"
+shape = 10
+reach = 0
+damage_mult = 3.0
+telegraph = 1.4
+windup = 2.5
+hp_scaled = true
+
+[sub_resource type="Resource" id="Resource_8qbbd"]
+script = ExtResource("4_rmu3f")
+display_name = "Full Bloom"
+hp_threshold = 0.5
+entry_pause = 3.0
+entry_move = SubResource("Resource_b6ydm")
+gap = 2.0
+haste = 1.45
+lifesteal = 0.05
+attack_bonus = 1.0
+regen = 0.0008
+surround_cooldown = 14.0
+big_chance = 0.2
+ranged_resist = 0.5
+long_range_resist = 0.65
+moves = Array[ExtResource("2_4h3hd")]([SubResource("Resource_bcsgq"), SubResource("Resource_dei01"), SubResource("Resource_gk2cc"), SubResource("Resource_5yh4t"), SubResource("Resource_xrkvc"), SubResource("Resource_34dn0"), SubResource("Resource_jr8sv"), SubResource("Resource_e42vr"), SubResource("Resource_rqsb7"), SubResource("Resource_hjokl"), SubResource("Resource_yt58v"), SubResource("Resource_bcsgq"), SubResource("Resource_dei01"), SubResource("Resource_gk2cc"), SubResource("Resource_ocp38"), SubResource("Resource_5yh4t"), SubResource("Resource_34dn0"), SubResource("Resource_jr8sv"), SubResource("Resource_e42vr"), SubResource("Resource_mrvnc"), SubResource("Resource_rqsb7"), SubResource("Resource_yt58v"), SubResource("Resource_bcsgq"), SubResource("Resource_dei01"), SubResource("Resource_f2s3l"), SubResource("Resource_gk2cc"), SubResource("Resource_5yh4t"), SubResource("Resource_34dn0"), SubResource("Resource_jr8sv"), SubResource("Resource_5jur0")])
+summons_on_start = 5
+summon_every = 14.0
+summon_count = 3
+minion_power = 1.25
+music_label = "Bloom 3"
+music_from = 0.0647
+
+[sub_resource type="Resource" id="Resource_t13qe"]
+script = ExtResource("2_4h3hd")
+id = &"vermilion_judgement"
+display_name = "Hollow Judgement"
+shape = 8
+reach = 3
+span = 12
+damage_mult = 4.0
+telegraph = 2.0
+windup = 3.0
+max_hp_percent = 0.12
+
+[sub_resource type="Resource" id="Resource_xthtj"]
+script = ExtResource("2_4h3hd")
+id = &"endless_onrush"
+display_name = "Endless Overgrowth"
+shape = 6
+reach = 0
+span = 3
+damage_mult = 4.0
+telegraph = 0.6
+windup = 2.5
+legs = 9
+hp_scaled = true
+seeks_army = true
+
+[sub_resource type="Resource" id="Resource_mv7yw"]
+script = ExtResource("2_4h3hd")
+id = &"thousand_cuts"
+display_name = "Thousand Thorns"
+shape = 9
+reach = 0
+damage_mult = 3.5
+telegraph = 1.2
+windup = 2.5
+hp_scaled = true
+executes_top_tier = true
+
+[sub_resource type="Resource" id="Resource_en6td"]
+script = ExtResource("2_4h3hd")
+id = &"last_breath"
+display_name = "Last Bloom"
+shape = 5
+reach = 0
+span = 0
+damage_mult = 0.0
+telegraph = 5.0
+break_threshold = 6000.0
+finisher = SubResource("Resource_mv7yw")
+
+[sub_resource type="Resource" id="Resource_vis83"]
+script = ExtResource("2_4h3hd")
+id = &"scarlet_sanctum"
+display_name = "Hollow Sanctum"
+shape = 12
+reach = 0
+span = 0
+damage_mult = 0.0
+telegraph = 0.5
+windup = 1.5
+retreat_seconds = 9.0
+retreat_heal = 0.007
+retreat_summons = Array[ExtResource("1_yva6o")]([SubResource("Resource_ce5d6"), SubResource("Resource_ce5d6"), SubResource("Resource_ce5d6"), SubResource("Resource_45sfj"), SubResource("Resource_45sfj"), SubResource("Resource_vf5c4"), SubResource("Resource_vf5c4"), SubResource("Resource_25rgn"), SubResource("Resource_25rgn"), SubResource("Resource_25rgn"), SubResource("Resource_3efqk"), SubResource("Resource_3efqk")])
+
+[sub_resource type="Resource" id="Resource_lj50x"]
+script = ExtResource("2_4h3hd")
+id = &"great_shockwave"
+display_name = "Great Spore Burst"
+shape = 8
+reach = 4
+span = 3
+damage_mult = 3.0
+telegraph = 1.5
+windup = 2.5
+max_hp_percent = 0.15
+hp_scaled = true
+
+[sub_resource type="Resource" id="Resource_wkaj1"]
+script = ExtResource("2_4h3hd")
+id = &"blade_storm"
+display_name = "Thorn Storm"
+shape = 10
+reach = 0
+damage_mult = 3.0
+telegraph = 1.4
+windup = 2.5
+max_hp_percent = 0.1
+hp_scaled = true
+count = 40
+
+[sub_resource type="Resource" id="Resource_1em4t"]
+script = ExtResource("4_rmu3f")
+display_name = "Withering Rage"
+hp_threshold = 0.25
+entry_pause = 3.0
+entry_move = SubResource("Resource_t13qe")
+gap = 1.8
+haste = 1.7
+lifesteal = 0.08
+attack_bonus = 2.0
+regen = 0.001
+surround_cooldown = 10.0
+big_chance = 0.33
+ranged_resist = 0.6
+long_range_resist = 0.75
+moves = Array[ExtResource("2_4h3hd")]([SubResource("Resource_bcsgq"), SubResource("Resource_dei01"), SubResource("Resource_xthtj"), SubResource("Resource_gk2cc"), SubResource("Resource_rqsb7"), SubResource("Resource_en6td"), SubResource("Resource_34dn0"), SubResource("Resource_jr8sv"), SubResource("Resource_ocp38"), SubResource("Resource_e42vr"), SubResource("Resource_yt58v"), SubResource("Resource_vis83"), SubResource("Resource_5yh4t"), SubResource("Resource_bcsgq"), SubResource("Resource_lj50x"), SubResource("Resource_dei01"), SubResource("Resource_gk2cc"), SubResource("Resource_wkaj1")])
+summons_on_start = 6
+summon_every = 12.0
+summon_count = 4
+minion_power = 1.4
+music_label = "Bloom 4"
+music_from = 183.2727
+
+[sub_resource type="Resource" id="Resource_gqits"]
+script = ExtResource("1_yva6o")
+id = &"ember_caster"
+display_name = "Spore Caster"
+max_hp = 280.0
+attack_damage = 26.0
+attack_speed = 0.8
+move_time = 0.85
+attack_range = 3
+ranged = true
+splash_radius = 1
+splash_share = 0.3
+accent = Color(0.75, 0.55, 0.85, 1)
+
+[sub_resource type="Resource" id="Resource_cqb3e"]
+script = ExtResource("2_4h3hd")
+id = &"bladestorm_whirl"
+display_name = "Briar Whirl"
+shape = 8
+reach = 1
+span = 3
+damage_mult = 3.5
+windup = 1.5
+
+[sub_resource type="Resource" id="Resource_mhi3t"]
+script = ExtResource("1_yva6o")
+id = &"thrall"
+display_name = "Seedling"
+max_hp = 120.0
+attack_damage = 12.0
+move_time = 0.6
+accent = Color(0.5, 0.65, 0.3, 1)
+
+[resource]
+script = ExtResource("5_7a38d")
+id = &"hollow_bloom"
+display_name = "The Hollow Bloom"
+title = "Root of the Withered Garden"
+note = "A vast flower gone hollow at the heart, rooted where the crystals stand. As the fight wears on she unfurls six petals, each a new power — and each grows a bud on the field. Cut a bud down and its petal withers."
+max_hp = 200000.0
+attack_damage = 100.0
+attack_speed = 0.9
+accent = Color(0.62, 0.42, 0.85, 1)
+phases = Array[ExtResource("4_rmu3f")]([SubResource("Resource_mpmyv"), SubResource("Resource_fmqrd"), SubResource("Resource_8qbbd"), SubResource("Resource_1em4t")])
+crystal_order = PackedInt32Array(0, 1, 2)
+crystal_rebuild_fraction = 1.0
+crystal_rebuild_step = 30.0
+base_income = 4.0
+income_step = 4.0
+income_growth = 2.2
+income_step_growth = 1.0
+income_step_quad = 0.5
+damage_income = 0.02
+summon_damage_income = 0.01
+recruit_growth = 1.05
+upgrades = ExtResource("6_quyr3")
+upgrade_costs = PackedFloat32Array(30, 50, 80, 120, 180)
+upgrade_stat_per_level = 0.15
+upgrade_cost_base = 50.0
+upgrade_cost_growth = 2.2
+upgrade_max_level = 10
+upgrade_stat_growth = 1.2
+minion_name = "Sprout"
+minion_hp = 420.0
+minion_attack = 35.0
+minion_cap = 16
+summon_pool = Array[ExtResource("1_yva6o")]([SubResource("Resource_ce5d6"), SubResource("Resource_45sfj"), SubResource("Resource_gqits"), SubResource("Resource_ce5d6"), SubResource("Resource_vf5c4"), SubResource("Resource_25rgn"), SubResource("Resource_gqits")])
+swarm_kind = SubResource("Resource_mhi3t")
+swarm_every = 40.0
+swarm_count = 14
+first_phase_swarm = 6
+uncapped_summons = Array[StringName]([&"call_wisp"])
+flank_kind = SubResource("Resource_ohnai")
+flank_every = 25.0
+edge_every = 8.0
+crowd_weight_per_summon = 12.0
+crowd_extra_max = 8
+drop_cooldown_base = 15.0
+drop_cooldown_per_tier = 15.0
+petals = Array[ExtResource("3_pqpjl")]([SubResource("Resource_rk50r"), SubResource("Resource_6o0k4"), SubResource("Resource_1o5lr"), SubResource("Resource_iv0h3"), SubResource("Resource_nvmof"), SubResource("Resource_slhvn")])
+music_bpm = 120.0
+flank_from_phase = 1
+minion_burst_mult = 2.5
+minion_ward_per_shade = 0.06
+enrage_attack = 0.4
+enrage_minions = 0.05
+max_hit_percent = 0.005
+friendly_fire = true
+friendly_fire_resist = 0.75
+posture_damage = 8000.0
+summon_scale_share = 0.05
+spawn_protect_seconds = 3.0
+spawn_protect_resist = 0.9
+big_hp_per_mult = 0.1
+big_hp_cap = 0.9
+small_move_share = 0.75
+max_hit_growth = 0.05
+gate_phase = 3
+gate_move = SubResource("Resource_31n40")
+ranged_resist = 0.45
+long_range_resist = 0.6
+kill_power = 0.001
+kill_power_per_tier = 1.0
+kill_power_per_level = 0.1
+kill_execute_share = 0.25
+surround_move = SubResource("Resource_cqb3e")
+crystal_share = 0.01
+crystal_big_cap = 10.0
+crystal_hit_damage = 100.0
+crystal_attack_speed = 1.5
+central_hit_damage = 50.0

@@ -1,0 +1,157 @@
+extends SceneTree
+
+## Builds data/boss/hollow_bloom.tres: the second boss, the Hollow Bloom.
+##
+## She is built ON the Arbiter — a deep copy of data/boss/arbiter.tres, so every
+## tuning number the Arbiter has (health, caps, economy, summons, enrage) she shares —
+## and then given her own name, look, move names, summon names and her six petals.
+## Run this again after generate_boss.gd whenever the Arbiter changes.
+##
+##   godot --headless --script res://tools/generate_bloom.gd
+
+const SOURCE := "res://data/boss/arbiter.tres"
+const OUT := "res://data/boss/hollow_bloom.tres"
+
+## The Arbiter's move ids -> the Bloom's names for them.
+const MOVE_NAMES := {
+	&"crescent_sweep": "Vine Lash", &"falling_edge": "Root Spike", &"longspear": "Thornspear",
+	&"breach_dash": "Burrow Rush", &"crossed_blades": "Twin Vines", &"heaven_split": "Canopy Crash",
+	&"horizon_split": "Briar Wall", &"pouncing_ruin": "Pouncing Root",
+	&"hunting_sweep": "Seeking Bramble", &"crimson_cross": "Petal Cross", &"shockwave": "Spore Burst",
+	&"great_shockwave": "Great Spore Burst", &"blade_rain": "Thorn Rain", &"blade_storm": "Thorn Storm",
+	&"onrush": "Overgrowth", &"endless_onrush": "Endless Overgrowth", &"thousand_cuts": "Thousand Thorns",
+	&"gathering_storm": "Gathering Pollen", &"red_tide": "Rising Sap", &"last_breath": "Last Bloom",
+	&"crimson_step": "Petal Step", &"crimson_arc": "Vine Arc", &"scything_sweep": "Scything Briar",
+	&"crimson_pyre": "Rot Patch", &"silencing_edict": "Wilting Hush", &"scarlet_tide": "Pollen Tide",
+	&"bladestorm_whirl": "Briar Whirl", &"twin_fang_cross": "Twin Stem Cross",
+	&"rending_storm": "Rending Gale", &"vermilion_judgement": "Hollow Judgement",
+	&"crimson_maelstrom": "Rot Maelstrom", &"crimson_retreat": "Rooting Retreat",
+	&"scarlet_sanctum": "Hollow Sanctum", &"crimson_recovery": "Deep Rooting",
+}
+## The Arbiter's summon ids -> the Bloom's names and colours for them.
+const MINIONS := {
+	&"crimson_shade": ["Sprout", Color(0.45, 0.75, 0.40)],
+	&"headhunter": ["Stalk Hunter", Color(0.30, 0.55, 0.25)],
+	&"berserker": ["Bramble Brute", Color(0.45, 0.40, 0.20)],
+	&"scarlet_thorn": ["Thornspitter", Color(0.60, 0.80, 0.35)],
+	&"blood_chalice": ["Sap Pod", Color(0.70, 0.60, 0.25)],
+	&"thrall": ["Seedling", Color(0.50, 0.65, 0.30)],
+	&"stalker": ["Creeper", Color(0.40, 0.30, 0.55)],
+	&"ember_caster": ["Spore Caster", Color(0.75, 0.55, 0.85)],
+}
+const PHASES := ["Seedling", "Unfurling", "Full Bloom", "Withering Rage"]
+
+
+func _initialize() -> void:
+	var src := load(SOURCE) as BossData
+	var b: BossData = src.duplicate(true)
+	b.id = &"hollow_bloom"
+	b.display_name = "The Hollow Bloom"
+	b.title = "Root of the Withered Garden"
+	b.note = "A vast flower gone hollow at the heart, rooted where the crystals stand. As the fight wears on she unfurls six petals, each a new power — and each grows a bud on the field. Cut a bud down and its petal withers."
+	b.accent = Color(0.62, 0.42, 0.85)
+	b.minion_name = "Sprout"
+	for i in b.phases.size():
+		var ph: BossPhase = b.phases[i]
+		ph.display_name = PHASES[mini(i, PHASES.size() - 1)]
+		# Her own music goes here when it is added; until then each phase takes one of
+		# the game's boss tracks.
+		ph.music_path = ""
+		ph.music_label = "Bloom %d" % (i + 1)
+	_rename_moves(b)
+	_rename_minions(b)
+	b.petals = _petals()
+	b.bud_min_range = 4
+	b.bud_max_range = 8
+	# Placeholder tempo until her music is in: the blow of every wound-up move lands on
+	# a beat of this.
+	b.music_bpm = 120.0
+	b.music_offset = 0.0
+	var err := ResourceSaver.save(b, OUT)
+	print("  %s  err=%d" % [OUT, err])
+	quit()
+
+
+func _rename_moves(b: BossData) -> void:
+	var seen := {}
+	var all: Array = []
+	for ph in b.phases:
+		all.append_array(ph.moves)
+		if ph.entry_move != null:
+			all.append(ph.entry_move)
+	for m in [b.surround_move, b.gate_move]:
+		if m != null:
+			all.append(m)
+	while not all.is_empty():
+		var m: BossMove = all.pop_back()
+		if m == null or seen.has(m):
+			continue
+		seen[m] = true
+		if MOVE_NAMES.has(m.id):
+			m.display_name = MOVE_NAMES[m.id]
+		if m.finisher != null:
+			all.append(m.finisher)
+
+
+func _rename_minions(b: BossData) -> void:
+	var kinds: Array = []
+	kinds.append_array(b.summon_pool)
+	for k in [b.swarm_kind, b.flank_kind]:
+		if k != null:
+			kinds.append(k)
+	for ph in b.phases:
+		for m in ph.moves:
+			if m != null and m.shape == BossMove.Shape.RETREAT:
+				kinds.append_array(m.retreat_summons)
+	if b.gate_move != null:
+		kinds.append_array(b.gate_move.retreat_summons)
+	for k in kinds:
+		if k != null and MINIONS.has(k.id):
+			k.display_name = MINIONS[k.id][0]
+			k.accent = MINIONS[k.id][1]
+
+
+func _bud(id: StringName, name: String, color: Color) -> BossMinion:
+	var m := BossMinion.new()
+	m.id = id
+	m.display_name = name
+	m.max_hp = 2500.0
+	m.attack_damage = 0.0
+	m.can_move = false
+	m.can_attack = false
+	m.accent = color
+	return m
+
+
+func _petal(id: StringName, name: String, kind: BossPetal.Kind, note: String, color: Color,
+		power: float, at_hp: float) -> BossPetal:
+	var p := BossPetal.new()
+	p.id = id
+	p.display_name = name
+	p.kind = kind
+	p.note = note
+	p.color = color
+	p.power = power
+	p.bloom_at_hp = at_hp
+	p.bud = _bud(StringName("bud_%s" % id), "%s Bud" % name, color)
+	return p
+
+
+func _petals() -> Array[BossPetal]:
+	var K := BossPetal.Kind
+	var out: Array[BossPetal] = [
+		_petal(&"gale", "Gale Petal", K.GALE, "she attacks 35% faster",
+			Color(0.65, 0.90, 0.95), 0.35, 0.95),
+		_petal(&"thorn", "Thorn Petal", K.THORN, "melee blows on her hurt the striker for 25%",
+			Color(0.45, 0.75, 0.35), 0.25, 0.82),
+		_petal(&"ember", "Ember Petal", K.EMBER, "her ordinary blows leave the ground burning",
+			Color(0.98, 0.55, 0.25), 0.5, 0.68),
+		_petal(&"mirror", "Mirror Petal", K.MIRROR, "ranged blows on her come back at the shooter for 25%",
+			Color(0.80, 0.80, 0.95), 0.25, 0.52),
+		_petal(&"pollen", "Pollen Petal", K.POLLEN, "four seedlings sprout round her every 14 seconds",
+			Color(0.95, 0.85, 0.35), 4.0, 0.36),
+		_petal(&"root", "Root Petal", K.ROOT, "she regenerates while she stands still",
+			Color(0.55, 0.35, 0.25), 0.001, 0.20),
+	]
+	out[4].period = 14.0
+	return out

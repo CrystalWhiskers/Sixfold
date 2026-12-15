@@ -145,6 +145,16 @@ var boss_income_exponential := false
 var boss_rising_recruits := true
 ## Boss defence difficulty, 0 (Easy) to 4 (Nightmare); 1 is Normal. See BossDifficulty.
 var boss_difficulty := BossDifficulty.NORMAL
+## Boss defence: which boss you face, an index into BOSSES.
+var boss_choice := 0
+const BOSSES := [
+	["The Vermilion Arbiter", "res://data/boss/arbiter.tres"],
+	["The Hollow Bloom", "res://data/boss/hollow_bloom.tres"],
+]
+
+
+func boss_path() -> String:
+	return String(BOSSES[clampi(boss_choice, 0, BOSSES.size() - 1)][1])
 
 ## Bold tier markings: coloured letters, a numbered badge and a full-colour rim. On by
 ## default; Settings switches it off for the plain corner number. Written down to
