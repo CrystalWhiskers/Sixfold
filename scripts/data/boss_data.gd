@@ -153,6 +153,8 @@ extends Resource
 @export var bud_max_range: int = 8
 ## Her music: beats a minute and the time of the first beat in the track. With a BPM
 ## set, the blow of every wound-up move lands exactly on a beat. 0 for none.
+## The arena she fights in: "" the Open Field, "garden" the Withered Garden.
+@export var arena: StringName = &""
 @export var music_bpm: float = 0.0
 @export var music_offset: float = 0.0
 ## The first phase (0-based) flankers come in; 1 keeps them out of phase 1.

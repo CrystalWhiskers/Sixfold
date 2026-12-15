@@ -731,6 +731,7 @@ crowd_extra_max = 8
 drop_cooldown_base = 15.0
 drop_cooldown_per_tier = 15.0
 petals = Array[ExtResource("3_pqpjl")]([SubResource("Resource_rk50r"), SubResource("Resource_6o0k4"), SubResource("Resource_1o5lr"), SubResource("Resource_iv0h3"), SubResource("Resource_nvmof"), SubResource("Resource_slhvn")])
+arena = &"garden"
 music_bpm = 120.0
 flank_from_phase = 1
 minion_burst_mult = 2.5

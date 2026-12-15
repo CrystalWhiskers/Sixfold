@@ -23,6 +23,12 @@ const ZONE_GROUND: Array[Color] = [
 	Color(0.75, 0.45, 0.95, 0.10), Color(0.95, 0.80, 0.35, 0.12),
 ]
 
+## The Withered Garden's ground: mossy greens and a warm earthen centre.
+const GARDEN_GROUND: Array[Color] = [
+	Color(0.30, 0.70, 0.40, 0.12), Color(0.55, 0.80, 0.35, 0.10),
+	Color(0.80, 0.45, 0.65, 0.11), Color(0.85, 0.60, 0.35, 0.13),
+]
+
 var board: BoardModel = null
 var boss_data: BossData = null
 var fight: BossFight = null
@@ -93,7 +99,7 @@ func _ready() -> void:
 	if not _play_phase_music(0):
 		var track := GameSetup.roll_boss_track()
 		Audio.play_music(track if not track.is_empty() else GameSetup.roll_battle_track())
-	BoardModel.use_map(BossFight.make_map())
+	BoardModel.use_map(BossFight.make_map(boss_data.arena))
 	board = BoardModel.new()
 	_rng.seed = (GameSetup.debug_seed if GameSetup.debug_seed != 0
 		else int(Time.get_unix_time_from_system()))
@@ -113,7 +119,8 @@ func _ready() -> void:
 	_view.player_team = BoardModel.TEAM_B
 	_view.min_tile = 20.0
 	_view.zone_of = BossFight.zone_of_cell
-	_view.zone_colors = ZONE_GROUND
+	_view.zone_colors = (GARDEN_GROUND if boss_data.arena == &"garden" else ZONE_GROUND)
+	_view.water_voids = boss_data.arena == &"garden"
 	add_child(_view)
 	_view.fit_to(BOARD_AREA)
 	_view.bind(board)

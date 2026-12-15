@@ -63,6 +63,8 @@ func _initialize() -> void:
 	b.petals = _petals()
 	b.bud_min_range = 4
 	b.bud_max_range = 8
+	# She fights in her own arena, the Withered Garden.
+	b.arena = &"garden"
 	# Placeholder tempo until her music is in: the blow of every wound-up move lands on
 	# a beat of this.
 	b.music_bpm = 120.0

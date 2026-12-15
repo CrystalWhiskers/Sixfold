@@ -44,6 +44,8 @@ const KEY_PAN := 46.0
 
 @export var tile_size := 84.0
 @export var player_team := BoardModel.TEAM_B
+## Draw void tiles as still water (the Withered Garden's ponds) instead of leaving them out.
+var water_voids := false
 @export var interactive := true
 
 var fog := false
@@ -874,6 +876,12 @@ func _draw() -> void:
 			# A void is not a tile at all — leaving it unpainted is what makes a
 			# board stop being a rectangle.
 			if BoardModel.is_void(cell):
+				if water_voids:
+					# A still pond: dark water with a pale ripple.
+					var pond := Rect2(Vector2(x, y) * tile_size, Vector2(tile_size, tile_size))
+					draw_rect(pond, Color(0.10, 0.22, 0.28), true)
+					draw_arc(pond.get_center(), tile_size * 0.28, 0.3, 2.6, 12,
+						Color(0.55, 0.80, 0.85, 0.5), 1.2)
 				continue
 			var r := Rect2(Vector2(x, y) * tile_size, Vector2(tile_size, tile_size))
 			draw_rect(r, _tile_color(cell), true)
@@ -1087,6 +1095,17 @@ func _draw_grid() -> void:
 
 
 func _draw_wall(r: Rect2, breakable := false, left := 1.0) -> void:
+	if water_voids and not breakable:
+		# The Withered Garden: a hedge, not a rock — a dark green bush of leaves.
+		var c := r.get_center()
+		draw_rect(r.grow(-2.0), Color(0.14, 0.30, 0.16), true)
+		for k in 5:
+			var a := TAU * float(k) / 5.0 + 0.4
+			draw_circle(c + Vector2(cos(a), sin(a)) * tile_size * 0.2, tile_size * 0.17,
+				Color(0.22, 0.45, 0.22))
+		draw_circle(c, tile_size * 0.16, Color(0.30, 0.55, 0.28))
+		draw_circle(c + Vector2(tile_size * 0.12, -tile_size * 0.1), tile_size * 0.05, Color(0.85, 0.55, 0.70))
+		return
 	draw_rect(r.grow(-2.0), COL_WALL, true)
 	draw_rect(r.grow(-2.0), COL_WALL_EDGE, false, 2.0)
 	var step := tile_size * 0.28

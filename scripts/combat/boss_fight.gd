@@ -338,10 +338,12 @@ var _phase_mods: Array[StatModifier] = []
 
 # --- The board ----------------------------------------------------------------
 
-static func make_map() -> MapData:
+static func make_map(arena: StringName = &"") -> MapData:
 	var m := MapData.new()
 	m.id = &"boss_field"
 	m.display_name = "The Open Field"
+	if arena == &"garden":
+		return _make_garden(m)
 	m.width = WIDTH
 	m.height = HEIGHT
 	m.has_neutral = false
@@ -354,6 +356,45 @@ static func make_map() -> MapData:
 		rows.append(row)
 	m.rows = rows
 	m.note = "One open battlefield in four zones, with scattered rock for cover."
+	return m
+
+
+## The Withered Garden (the Hollow Bloom's arena): hedges where the Open Field has
+## rock, and still ponds no one can stand in. The crystals, her entry and every
+## crystal's ring of tiles are where they always are.
+const GARDEN_HEDGES := [
+	Vector2i(3, 6), Vector2i(4, 6), Vector2i(12, 6), Vector2i(13, 6),
+	Vector2i(6, 9), Vector2i(10, 9),
+	Vector2i(1, 13), Vector2i(2, 13), Vector2i(14, 13), Vector2i(15, 13),
+	Vector2i(6, 15), Vector2i(10, 15),
+	Vector2i(4, 20), Vector2i(5, 20), Vector2i(11, 20), Vector2i(12, 20),
+]
+const GARDEN_PONDS := [
+	Vector2i(8, 7), Vector2i(7, 18), Vector2i(9, 18), Vector2i(0, 23), Vector2i(16, 23),
+]
+
+
+static func _make_garden(m: MapData) -> MapData:
+	m.id = &"boss_garden"
+	m.display_name = "The Withered Garden"
+	m.width = WIDTH
+	m.height = HEIGHT
+	m.has_neutral = false
+	m.asymmetric = true
+	var rows := PackedStringArray()
+	for y in HEIGHT:
+		var row := ""
+		for x in WIDTH:
+			var c := Vector2i(x, y)
+			if GARDEN_HEDGES.has(c):
+				row += MapData.WALL
+			elif GARDEN_PONDS.has(c):
+				row += MapData.VOID
+			else:
+				row += MapData.OPEN
+		rows.append(row)
+	m.rows = rows
+	m.note = "A withered garden: hedges for cover and still ponds no one can cross."
 	return m
 
 

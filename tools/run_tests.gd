@@ -15586,6 +15586,18 @@ func _test_hollow_bloom() -> void:
 	_check("she is her own boss: own name, own look, and the Arbiter is untouched",
 		bloom.id == &"hollow_bloom" and bloom.display_name != arb.display_name
 		and arb.petals.is_empty() and arb.display_name == "The Vermilion Arbiter")
+	var garden := BossFight.make_map(bloom.arena)
+	var open_near := true
+	for cc in BossFight.CRYSTAL_CELLS + [BossFight.CENTRAL_CELL, BossFight.BOSS_CELL]:
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				var q: Vector2i = cc + Vector2i(dx, dy)
+				if q.x >= 0 and q.y >= 0 and q.x < BossFight.WIDTH and q.y < BossFight.HEIGHT \
+						and garden.rows[q.y][q.x] != MapData.OPEN:
+					open_near = false
+	_check("she fights in her own arena, the Withered Garden, a legal map that keeps every crystal clear",
+		bloom.arena == &"garden" and garden.invalid_reason().is_empty()
+		and garden.rows != BossFight.make_map().rows and open_near, garden.invalid_reason())
 	_check("her music is kept off the Arbiter's themes until hers is added",
 		bloom.phases.all(func(ph): return ph.music_path.is_empty()) and bloom.music_bpm > 0.0)
 	var s := _boss_board([["warden", "archer"], [], []], bloom.duplicate(true))
