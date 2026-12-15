@@ -103,6 +103,7 @@ func _ready() -> void:
 			and Audio._music.get_playback_position() >= 29.0,
 			"at %.1fs" % Audio._music.get_playback_position())
 	_check("Fight starts the live fight", scn.phase == "fight" and scn._player.live)
+	_check("the Arbiter has no dawn sky; it is the Bloom's", scn._dawn_sky == null)
 	scn._ask_quit()
 	await get_tree().process_frame
 	_check("Menu mid-fight asks before quitting, and stays put",

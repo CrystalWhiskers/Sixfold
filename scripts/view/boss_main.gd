@@ -129,6 +129,8 @@ func _ready() -> void:
 	_player.event_played.connect(_on_event)
 	_player.finished.connect(_on_finished)
 	_build_ui()
+	if not boss_data.petals.is_empty():
+		_build_dawn()
 	_refresh_prep_hud()
 
 
@@ -383,6 +385,8 @@ func _on_event(e: Dictionary) -> void:
 				_crystal_line.text = _crystal_text()
 		"boss_phase":
 			_phase_name = String(e.name)
+			if _dawn_sky != null:
+				dawn_to(int(e.index))
 			_bar_index = int(e.index)
 			_show_bar(float(e.get("hp", _boss_max)))
 			_play_phase_music(int(e.index))
@@ -793,6 +797,77 @@ func _ask_quit() -> void:
 func _on_menu() -> void:
 	BoardModel.reset_map()
 	get_tree().change_scene_to_file(MENU_SCENE)
+
+
+# --- The Hollow Bloom's sky ----------------------------------------------------
+#
+# Behind her field the sky goes from night to dawn with her music: each new phase
+# breaks in with a white flash, then the sky warms a step — and by her last phase it
+# is a full pink-and-orange dawn.
+
+## Top and bottom colours of the sky for each phase, night to dawn.
+const DAWN := [
+	[Color(0.05, 0.03, 0.09), Color(0.08, 0.04, 0.12)],
+	[Color(0.10, 0.06, 0.18), Color(0.22, 0.09, 0.20)],
+	[Color(0.30, 0.13, 0.30), Color(0.55, 0.22, 0.25)],
+	[Color(0.92, 0.55, 0.62), Color(1.00, 0.66, 0.38)],
+]
+var _dawn_sky: TextureRect = null
+var _dawn_gradient: Gradient = null
+var _dawn_flash: ColorRect = null
+var dawn_stage := 0
+
+
+func _build_dawn() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = -1
+	add_child(layer)
+	_dawn_gradient = Gradient.new()
+	_dawn_gradient.set_color(0, DAWN[0][0])
+	_dawn_gradient.set_color(1, DAWN[0][1])
+	var tex := GradientTexture2D.new()
+	tex.gradient = _dawn_gradient
+	tex.fill_from = Vector2(0.5, 0.0)
+	tex.fill_to = Vector2(0.5, 1.0)
+	_dawn_sky = TextureRect.new()
+	_dawn_sky.texture = tex
+	_dawn_sky.stretch_mode = TextureRect.STRETCH_SCALE
+	_dawn_sky.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_dawn_sky.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_dawn_sky)
+	# The flash sits over everything but the results, and lets the mouse through.
+	var top := CanvasLayer.new()
+	top.layer = 3
+	add_child(top)
+	_dawn_flash = ColorRect.new()
+	_dawn_flash.color = Color(1, 1, 1, 0)
+	_dawn_flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_dawn_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(_dawn_flash)
+	# A light sky behind light text: every line of the HUD gets a dark outline.
+	for l in [_title, _crystal_line, _clock_line, _counter, _enrage_line, _boss_stats, _status]:
+		if l != null:
+			l.add_theme_constant_override("outline_size", 6)
+			l.add_theme_color_override("font_outline_color", Color(0.06, 0.03, 0.08, 0.95))
+
+
+func dawn_to(stage: int) -> void:
+	## A white flash, and the sky warms to `stage` over a few seconds.
+	stage = clampi(stage, 0, DAWN.size() - 1)
+	if _dawn_sky == null or stage == dawn_stage:
+		return
+	dawn_stage = stage
+	_dawn_flash.color = Color(1, 1, 1, 0.85)
+	var flash := create_tween()
+	flash.tween_property(_dawn_flash, "color:a", 0.0, 0.9).set_ease(Tween.EASE_OUT)
+	var from_top: Color = _dawn_gradient.get_color(0)
+	var from_bottom: Color = _dawn_gradient.get_color(1)
+	var to_top: Color = DAWN[stage][0]
+	var to_bottom: Color = DAWN[stage][1]
+	var sky := create_tween()
+	sky.tween_method(func(k: float) -> void:
+		_dawn_gradient.set_color(0, from_top.lerp(to_top, k))
+		_dawn_gradient.set_color(1, from_bottom.lerp(to_bottom, k)), 0.0, 1.0, 3.0)
 
 
 func _play_phase_music(index: int) -> bool:
