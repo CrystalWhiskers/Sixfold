@@ -9,10 +9,10 @@
 script = ExtResource("3_kkom5")
 id = &"pyre"
 display_name = "Pyre"
-max_hp = 90.0
-attack_damage = 7.0
+max_hp = 105.0
+attack_damage = 8.0
 attack_speed = 0.7
-move_time = 0.55
+move_time = 0.88
 attack_range = 2
 attack_type = 2
 ability = ExtResource("1_x65dw")

@@ -9,8 +9,8 @@
 script = ExtResource("3_2a4gh")
 id = &"revenant"
 display_name = "Revenant"
-max_hp = 105.0
-attack_damage = 13.0
+max_hp = 120.0
+attack_damage = 15.0
 attack_speed = 0.85
 move_time = 0.74
 ability = ExtResource("1_b6isk")

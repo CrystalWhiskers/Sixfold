@@ -9,8 +9,8 @@
 script = ExtResource("3_88v6g")
 id = &"devourer"
 display_name = "Devourer"
-max_hp = 120.0
-attack_damage = 20.0
+max_hp = 135.0
+attack_damage = 22.0
 attack_speed = 0.9
 move_time = 0.7000000000000001
 ability = ExtResource("1_omiet")

@@ -625,7 +625,7 @@ const UNIT_TABLE := [
 		note = "The hardest, fastest swing in the game, and the fastest legs, behind less health than a Lancer. Everything it does is on the front foot: it wins any exchange it starts and loses any exchange it is caught in.",
 	},
 	{
-		id = &"vexer", name = "Vexer", hp = 100.0, dmg = 6.0, spd = 2.4,
+		id = &"vexer", name = "Vexer", hp = 100.0, dmg = 8.0, spd = 2.4,
 		move = 0.45, range = "MEDIUM", sight = 4, type = "RANGED",
 		accent = Color(0.45, 0.40, 0.66),
 		ability = &"blight", mana = 12.0,
@@ -639,7 +639,7 @@ const UNIT_TABLE := [
 		note = "The Vexer's colder cousin, and the only unit whose ability is worth more to everyone else than to itself. It hits for very little and fills its bar quickly, and every bar it fills takes one enemy out of the fight for a few seconds and makes it softer for everything you own while it is out. Kill something while it is frozen and it leaves nothing behind: no revival, no corpse to raise, nothing for the other side's scavengers. Against an army built on dying well, that is the whole game.",
 	},
 	{
-		id = &"pyre", name = "Pyre", hp = 90.0, dmg = 7.0, spd = 0.7,
+		id = &"pyre", name = "Pyre", hp = 105.0, dmg = 8.0, spd = 0.7,
 		move = 0.55, range = "MEDIUM", sight = 4, type = "SPELL",
 		accent = Color(0.78, 0.55, 0.22),
 		ability = &"cinder_lance", mana = 34.0,
@@ -653,7 +653,7 @@ const UNIT_TABLE := [
 		note = "Shrugs off 75% of everything before anything else is counted, and answers whatever is standing next to it with twice what it was given. It does not out-damage anything; it makes hitting it a bad idea.",
 	},
 	{
-		id = &"tyrant", name = "Tyrant", hp = 240.0, dmg = 40.0, spd = 0.9,
+		id = &"tyrant", name = "Tyrant", hp = 230.0, dmg = 36.0, spd = 0.9,
 		move = 0.55, range = "MELEE", sight = 4, type = "MELEE",
 		accent = Color(0.55, 0.16, 0.22),
 		mana = 0.0, burden_radius = 2, burden = 0.30,
@@ -674,7 +674,7 @@ const UNIT_TABLE := [
 		note = "Weak alone. Its whole value is who you park it next to.",
 	},
 	{
-		id = &"revenant", name = "Revenant", hp = 105.0, dmg = 13.0, spd = 0.85,
+		id = &"revenant", name = "Revenant", hp = 120.0, dmg = 15.0, spd = 0.85,
 		move = 0.46, range = "MELEE", sight = 4, type = "MELEE",
 		accent = Color(0.50, 0.55, 0.50),
 		ability = &"second_wind", mana = 0.0,
@@ -722,17 +722,17 @@ const UNIT_TABLE := [
 		note = "Tanky and feeble on its own. Its wisps match its tier and do the work.",
 	},
 	{
-		id = &"culverin", name = "Culverin", hp = 105.0, dmg = 42.0, spd = 0.4,
+		id = &"culverin", name = "Culverin", hp = 105.0, dmg = 38.0, spd = 0.4,
 		move = 0.58, range = "SNIPER", sight = 5, type = "RANGED",
 		accent = Color(0.70, 0.58, 0.36),
 		ability = &"bombardment", mana = 30.0,
 		note = "The heaviest single shot on the board and the slowest hands holding it — four tiles of reach and one swing every two and a half seconds. Its shell is aimed at whichever enemy has the most company, lands a second and a half later on the tile rather than the unit, and leaves the ground burning behind it. It wants a target that cannot afford to move and hates one that can.",
 	},
 	{
-		id = &"leech", name = "Leech", hp = 90.0, dmg = 17.0, spd = 1.4,
+		id = &"leech", name = "Leech", hp = 90.0, dmg = 15.0, spd = 1.4,
 		move = 0.48, range = "LONG", sight = 5, type = "RANGED",
 		accent = Color(0.48, 0.30, 0.44),
-		ability = &"siphon", mana = 18.0, lifesteal = 0.25,
+		ability = &"siphon", mana = 18.0, lifesteal = 0.18,
 		note = "Drinks a quarter of everything it deals, from range, quickly. Its bar reaches across the whole board and fastens onto the single biggest thing the other side has — and then takes a fixed slice of that maximum every second whatever happens to it. It is the answer to a tier 6 Transcendence, and it is nearly useless against eight small ones.",
 	},
 	{
@@ -775,7 +775,7 @@ const UNIT_TABLE := [
 		move = 0.52, range = "MELEE", sight = 4, type = "MELEE",
 		accent = Color(0.86, 0.74, 0.36),
 		ability = &"last_stand", mana = 30.0,
-		solo = true, solo_hp = 2.5, solo_dmg = 4.0, solo_splash = 1, solo_spd = 0.35,
+		solo = true, solo_hp = 2.5, solo_dmg = 3.0, solo_splash = 1, solo_spd = 0.35,
 		note = "Field exactly one and it arrives empowered — and empowered it stops being a soldier and becomes a siege engine. Two and a half times the health, four times the damage, and every swing lands on the whole square around what it hit, but it winds up for nearly four seconds between blows. Almost anything out-trades it over ten seconds; almost nothing survives being in the wrong square when it lands. Field two and you get two ordinary Paragons, swinging at ordinary speed. Nothing summoned or merged into one after the bell is ever empowered.",
 	},
 	{
@@ -793,7 +793,7 @@ const UNIT_TABLE := [
 		note = "Puts its first wall up on the opening bell, before anyone has moved, then another every time its bar fills. The wall blocks movement and sight for both armies — yours included — so where it goes matters far more than how often. Nothing is sealed in forever: anything can chew through stone given long enough, and a Sapper does it in a handful of swings.",
 	},
 		{
-		id = &"devourer", name = "Devourer", hp = 120.0, dmg = 20.0, spd = 0.9,
+		id = &"devourer", name = "Devourer", hp = 135.0, dmg = 22.0, spd = 0.9,
 		move = 0.44, range = "MELEE", sight = 4, type = "MELEE",
 		accent = Color(0.52, 0.24, 0.34),
 		ability = &"gorge", mana = 0.0, grief = 12.5,
@@ -833,7 +833,7 @@ const UNIT_TABLE := [
 		note = "Every point of health it loses is damage and attack speed back. Below half it stops waiting for the enemy and opens its own veins, and it cannot be talked out of it — from there it is on a clock nobody can stop, getting worse to stand in front of the whole way down. At the bottom it does not fall over: it keeps swinging at nothing to lose for a few seconds, through three enemies at a time, and then it is gone. Mediocre at full health on purpose. You are not buying a fighter, you are buying the last eight seconds of one.",
 	},
 	{
-		id = &"siren", name = "Siren", hp = 70.0, dmg = 6.0, spd = 2.0,
+		id = &"siren", name = "Siren", hp = 85.0, dmg = 6.0, spd = 2.0,
 		move = 0.50, range = "LONG", sight = 6, type = "RANGED",
 		accent = Color(0.46, 0.72, 0.78),
 		ability = &"vertigo", mana = 9.0,
@@ -886,7 +886,7 @@ const UNIT_TABLE := [
 		note = "Built, not drawn, and the ten seconds it costs to raise are paid for here. It cannot move and it cannot be moved, it sees the whole board, and it fires rarely and enormously. Its range has no limit of any kind — it shoots over walls, over stone, over anything, from wherever it was bolted down.",
 	},
 	{
-		id = &"bannerman", name = "Bannerman", hp = 300.0, dmg = 8.0, spd = 0.7,
+		id = &"bannerman", name = "Bannerman", hp = 340.0, dmg = 10.0, spd = 0.7,
 		move = 0.70, range = "MELEE", sight = 4, type = "MELEE",
 		accent = Color(0.78, 0.62, 0.26),
 		ability = &"rally_banner", mana = 25.0,
@@ -1563,6 +1563,8 @@ func _make_abilities(only := {}) -> Dictionary:
 
 
 var _tier_ones: Dictionary = {}
+## Stride multiplier for this build: MOVE_SCALE for a full build, 1.0 for build_only.
+var _move_scale := MOVE_SCALE
 
 
 func _link_summons(abilities: Dictionary) -> void:
@@ -1620,7 +1622,7 @@ func _make_units(abilities: Dictionary, only := {}) -> LoadoutData:
 			u.max_hp = snappedf(row.hp * mult_hp, 1.0)
 			u.attack_damage = snappedf(row.dmg * mult_dmg, 0.5)
 			u.attack_speed = row.spd
-			u.move_time = snappedf(row.move * MOVE_SCALE, 0.01)
+			u.move_time = snappedf(row.move * _move_scale, 0.01)
 			u.attack_range = UnitData.RangeBand[row.range]
 			u.sight_range = row.sight
 			u.attack_type = UnitData.AttackType[row.type]

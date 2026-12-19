@@ -9,8 +9,7 @@
 script = ExtResource("3_fej8m")
 id = &"bannerman"
 display_name = "Bannerman"
-max_hp = 300.0
-attack_damage = 8.0
+max_hp = 340.0
 attack_speed = 0.7
 move_time = 1.12
 ability = ExtResource("1_r6hp6")

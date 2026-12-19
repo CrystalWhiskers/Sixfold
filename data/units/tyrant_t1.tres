@@ -8,10 +8,10 @@
 script = ExtResource("2_hnpbm")
 id = &"tyrant"
 display_name = "Tyrant"
-max_hp = 240.0
-attack_damage = 40.0
+max_hp = 230.0
+attack_damage = 36.0
 attack_speed = 0.9
-move_time = 0.55
+move_time = 0.88
 mana_per_attack = 0.0
 burden_radius = 2
 burden_percent = 0.3

@@ -23,6 +23,8 @@ func _check(label: String, condition: bool, detail := "") -> void:
 func _ready() -> void:
 	_tree = get_tree()
 	print("\n=== Boss defence screen ===\n")
+	if OS.has_environment("BOSS_CHOICE"):
+		GameSetup.boss_choice = int(OS.get_environment("BOSS_CHOICE"))
 	GameSetup.debug_seed = 4321
 	var scn: Node = load("res://scenes/boss.tscn").instantiate()
 	add_child(scn)

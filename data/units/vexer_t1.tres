@@ -9,7 +9,7 @@
 script = ExtResource("3_sn713")
 id = &"vexer"
 display_name = "Vexer"
-attack_damage = 6.0
+attack_damage = 8.0
 attack_speed = 2.4
 move_time = 0.72
 attack_range = 2

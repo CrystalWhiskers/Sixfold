@@ -5008,10 +5008,13 @@ func _test_trio_buffs() -> void:
 
 
 func _test_cast_animation() -> void:
-	var board := _duel_board(_find("archer"), _find("vexer"))
+	# A Warden in front of the Vexer: it lives long enough for the Vexer to fill its bar
+	# (against an Archer the duel can now end first).
+	var board := _duel_board(_find("warden"), _find("vexer"))
 	var sim := CombatSim.new()
 	sim.setup(board, 55)
-	for i in 120:
+	# Long enough for both to walk into range at the game's (scaled) walking pace.
+	for i in 300:
 		sim.step()
 
 	var casts := 0

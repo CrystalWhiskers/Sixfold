@@ -9,7 +9,7 @@
 script = ExtResource("3_v6wrl")
 id = &"siren"
 display_name = "Siren"
-max_hp = 70.0
+max_hp = 85.0
 attack_damage = 6.0
 attack_speed = 2.0
 move_time = 0.8

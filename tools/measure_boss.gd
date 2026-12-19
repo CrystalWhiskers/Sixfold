@@ -55,7 +55,7 @@ static func act(b: Barracks, policy: String) -> void:
 
 
 static func fight(seed_value: int, boss: BossData, policy: String) -> Dictionary:
-	BoardModel.use_map(BossFight.make_map())
+	BoardModel.use_map(BossFight.make_map(boss.arena))
 	var board := BoardModel.new()
 	var barracks := Barracks.new()
 	barracks.setup(boss, load(LOADOUT) as LoadoutData, seed_value)
@@ -98,7 +98,7 @@ static func fight(seed_value: int, boss: BossData, policy: String) -> Dictionary
 
 
 func _initialize() -> void:
-	var boss := load("res://data/boss/arbiter.tres") as BossData
+	var boss := load(OS.get_environment("BOSS_FILE") if OS.has_environment("BOSS_FILE") else "res://data/boss/arbiter.tres") as BossData
 	var runs := int(OS.get_environment("BOSS_RUNS")) if OS.has_environment("BOSS_RUNS") else 6
 	if OS.has_environment("BOSS_ATK"):
 		boss.attack_damage = float(OS.get_environment("BOSS_ATK"))
