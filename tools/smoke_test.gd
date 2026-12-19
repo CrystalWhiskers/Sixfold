@@ -167,6 +167,7 @@ func _process(_delta: float) -> void:
 			_check_the_assassin_cloaks_before_it_jumps()
 			_check_possession_reaches_the_view()
 			_check_the_powderkeg_reaches_the_view()
+			_check_the_banner_is_planted_on_the_view()
 			var asked: int = _main.music_checks - _music_checks_at_start
 			_check("the boss rule was asked at every round start",
 				asked >= _rounds_played and asked > 0,
@@ -1791,6 +1792,42 @@ func _check_the_powderkeg_reaches_the_view() -> void:
 	_check("and nobody is still running from a keg that is gone",
 		player.fleeing_count() == 0 and (fv == null or not is_instance_valid(fv)
 			or fv.flee_dir == Vector2.ZERO))
+	player.stop()
+	player.queue_free()
+	view.queue_free()
+	BoardModel.clear_changes()
+
+
+func _check_the_banner_is_planted_on_the_view() -> void:
+	# A Bannerman casting for real: its flag has to show up stuck in the ground of
+	# the tile it stood on, and stay there after the Bannerman walks off.
+	var view := BoardView.new()
+	add_child(view)
+	view.fit_to(Rect2(Vector2.ZERO, Vector2(900, 700)))
+	BoardModel.reset_map()
+	var model := BoardModel.new()
+	var bm := UnitInstance.create(
+		load("res://data/units/bannerman_t1.tres") as UnitData, BoardModel.TEAM_A)
+	var foe := UnitInstance.create(
+		load("res://data/units/warden_t1.tres") as UnitData, BoardModel.TEAM_B)
+	model.force_place(bm, Vector2i(2, 9))
+	model.force_place(foe, Vector2i(2, 2))
+	var sim := CombatSim.new()
+	sim.setup(model, 3)
+	sim._resolve_banner(bm, bm.data.ability)
+	for i in 10:
+		sim.step()
+	view.bind(model)
+	var units := {}
+	for u in [bm, foe]:
+		view.ensure_view(u)
+		units[u.uid] = u
+	var player := BattlePlayer.new()
+	add_child(player)
+	player.play(view, sim.events, units)
+	player._process(0.05)
+	_check("a Bannerman's cast plants a flag on the board", view.flag_count() == 1,
+		"%d flags" % view.flag_count())
 	player.stop()
 	player.queue_free()
 	view.queue_free()

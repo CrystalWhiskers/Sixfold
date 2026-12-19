@@ -16,6 +16,6 @@ attack_speed = 0.7
 move_time = 1.12
 ability = ExtResource("1_0iy1w")
 next_tier = ExtResource("2_1jqnh")
-note = "Thick and nearly harmless with its own hands. When its bar fills it raises a banner, and everyone of yours near it shrugs off part of every blow and walks faster — then the first enemy it strikes, it plants the flag right there and the ground keeps the blessing for a while."
+note = "Thick and nearly harmless with its own hands. When its bar fills it plants a banner where it stands, and everyone of yours around that flag shrugs off part of every blow and walks faster for as long as it flies."
 sprite = ExtResource("4_dm2ga")
 accent = Color(0.78, 0.62, 0.26, 1)

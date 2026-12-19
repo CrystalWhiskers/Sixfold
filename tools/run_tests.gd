@@ -15680,7 +15680,7 @@ func _test_attack_range_preview() -> void:
 
 
 func _test_bannerman() -> void:
-	_section("The Bannerman raises a banner, then plants it")
+	_section("The Bannerman plants its banner")
 	var bm := _find("bannerman")
 	_check("the Bannerman is in the roster, thick and feeble",
 		bm != null and bm.ability != null and bm.ability.kind == AbilityData.Kind.BANNER
@@ -15702,25 +15702,26 @@ func _test_bannerman() -> void:
 	_check("before the banner nobody is blessed", pal.resist() <= 0.0001)
 	sim._resolve_banner(me, bm.ability)
 	var want := CombatSim.banner_resist_of(me, bm.ability)
-	_check("raised, it blesses allies near the bearer: resist and quicker feet",
-		sim.is_carrying_banner(me) and is_equal_approx(pal.resist(), want)
+	_check("the flag goes into the ground where it stands, at once",
+		sim._banners_planted.size() == 1 and sim._banners_planted[0].cell == me.cell
+		and sim.has_banner_up(me) and not _kind_events(sim, "banner_planted").is_empty())
+	_check("and blesses allies round it: resist and quicker feet",
+		is_equal_approx(pal.resist(), want)
 		and pal.stat(StatModifier.Stat.MOVE_TIME) < step0 and is_equal_approx(me.resist(), want),
 		"resist %.2f, step %.2f -> %.2f" % [pal.resist(), step0, pal.stat(StatModifier.Stat.MOVE_TIME)])
 	_check("but not allies out of its reach", far.resist() <= 0.0001)
 	me.mana = 1.0e6
 	_check("with a banner up, a full bar waits", not sim.can_cast(me))
-	me.target = foe
-	sim._begin_attack(me)
+	# The flag stays put: the Bannerman walking off does not take the blessing with it.
+	board.move_unit(me, Vector2i(5, 1))
 	sim._tick_banners()
-	_check("its first blow on an enemy plants the flag where it stands",
-		not sim.is_carrying_banner(me) and sim._banners_planted.size() == 1
-		and sim._banners_planted[0].cell == me.cell and not _kind_events(sim, "banner_planted").is_empty())
-	_check("the planted flag keeps the blessing on that ground", is_equal_approx(pal.resist(), want))
-	_check("and the bar can raise a new one", sim.can_cast(me))
+	_check("the planted flag keeps the blessing on that ground when the Bannerman walks off",
+		is_equal_approx(pal.resist(), want) and sim._banners_planted[0].cell == Vector2i(2, 3))
 	for i in int((bm.ability.banner_seconds + 0.2) / CombatSim.TICK):
 		sim._tick_banners()
 	_check("after a while the planted flag comes down", sim._banners_planted.is_empty()
 		and pal.resist() <= 0.0001 and is_equal_approx(pal.stat(StatModifier.Stat.MOVE_TIME), step0))
+	_check("and then the bar can plant a new one", sim.can_cast(me))
 	var colours := load("res://data/buffs/colours.tres") as BuffData
 	_check("Colours is the Bannerman's own: +5/10/20% resist and +50/100/200% health",
 		colours != null and colours.unit_id == &"bannerman"

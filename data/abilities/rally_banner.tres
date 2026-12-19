@@ -6,6 +6,6 @@
 script = ExtResource("1_yksye")
 id = &"rally_banner"
 display_name = "Rally Banner"
-description = "Raises a banner. While it carries it, allies within 2 tiles (itself included) resist 15% of all damage, +2% a tier, and move 20% faster. The first enemy it strikes, it plants the flag on the spot: the ground round it keeps the same blessing for 10 seconds, and its next full bar raises a new banner."
+description = "Plants a banner on its tile. For 10 seconds, allies within 2 tiles of the flag (the Bannerman included) resist 15% of all damage, +2% a tier, and move 20% faster. One banner at a time: the next full bar waits until this one comes down."
 kind = 26
 cast_time = 0.4

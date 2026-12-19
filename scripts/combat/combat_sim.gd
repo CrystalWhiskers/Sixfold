@@ -1207,8 +1207,6 @@ func _begin_attack(u: UnitInstance) -> void:
 	})
 
 	_damage(victim, dmg, u)
-	if _banners_carried.has(u.uid) and victim.team != u.team:
-		_plant_banner(u)
 
 	var struck := {victim.uid: true}
 	# pierce_now() rather than the data field, because a Martyr inside its window cuts
@@ -1520,13 +1518,11 @@ func _resolve_aura(u: UnitInstance, ab: AbilityData) -> void:
 
 # ------------------------------------------------------------------- banners --
 #
-# The Bannerman's Rally Banner. A banner is carried by its bearer (it moves with it)
-# or planted on a tile (it stays, for a while). Either way every ally within its
+# The Bannerman's Rally Banner. When its bar fills the Bannerman plants a banner on
+# the tile it stands on, and the banner stays there for a while: every ally within its
 # radius resists part of all damage and walks faster. Applied as battle modifiers
 # that are refreshed every tick, so walking into or out of the radius is felt at once.
 
-## uid of a bearer -> true, while it carries a banner.
-var _banners_carried: Dictionary = {}
 ## Planted banners: {team, cell, radius, resist, move, left, owner_uid}.
 var _banners_planted: Array[Dictionary] = []
 ## uid -> [resist modifier, move modifier] a banner is giving that unit right now.
@@ -1537,21 +1533,24 @@ static func banner_resist_of(u: UnitInstance, ab: AbilityData) -> float:
 	return ab.banner_resist + ab.banner_resist_per_tier * float(maxi(u.data.tier, 1) - 1)
 
 
-func is_carrying_banner(u: UnitInstance) -> bool:
-	return u != null and _banners_carried.has(u.uid)
+## True while a banner this unit planted is still standing.
+func has_banner_up(u: UnitInstance) -> bool:
+	if u == null:
+		return false
+	for b in _banners_planted:
+		if int(b.owner_uid) == u.uid:
+			return true
+	return false
 
 
 func _resolve_banner(u: UnitInstance, ab: AbilityData) -> void:
-	_banners_carried[u.uid] = true
 	_emit("ability", {uid = u.uid, ability = ab.id, kind = ab.kind, cell = u.cell})
-	_emit("banner_raised", {uid = u.uid, cell = u.cell, radius = ab.banner_radius,
-		resist = banner_resist_of(u, ab), move = ab.banner_move})
+	_plant_banner(u)
 	_tick_banners()
 
 
 func _plant_banner(u: UnitInstance) -> void:
 	var ab := u.data.ability
-	_banners_carried.erase(u.uid)
 	if ab == null:
 		return
 	var b := {team = u.team, cell = u.cell, radius = ab.banner_radius,
@@ -1569,18 +1568,10 @@ func _plant_banner(u: UnitInstance) -> void:
 
 
 func _tick_banners() -> void:
-	if _banners_carried.is_empty() and _banners_planted.is_empty() and _banner_mods.is_empty():
+	if _banners_planted.is_empty() and _banner_mods.is_empty():
 		return
 	# What every ally should be getting right now: the strongest banner over it.
 	var want := {}
-	for uid in _banners_carried.keys():
-		var bearer := _unit_by_uid(int(uid))
-		if bearer == null or not bearer.is_alive() or bearer.data.ability == null:
-			_banners_carried.erase(uid)
-			continue
-		var ab := bearer.data.ability
-		_banner_cover(want, bearer.cell, ab.banner_radius, bearer.team,
-			banner_resist_of(bearer, ab), ab.banner_move)
 	var kept: Array[Dictionary] = []
 	for b in _banners_planted:
 		b.left = float(b.left) - TICK
@@ -2701,8 +2692,8 @@ func can_cast(u: UnitInstance) -> bool:
 		return false
 	if ab.requires_empowered and not u.empowered:
 		return false
-	if ab.kind == AbilityData.Kind.BANNER and _banners_carried.has(u.uid):
-		# One banner at a time: the bar waits until this one is planted.
+	if ab.kind == AbilityData.Kind.BANNER and has_banner_up(u):
+		# One banner at a time: the bar waits until its planted one comes down.
 		return false
 	if ab.kind == AbilityData.Kind.MEND:
 		# A passive with no bar. A Wellspring's pool can still push mana into it,

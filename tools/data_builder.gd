@@ -890,7 +890,7 @@ const UNIT_TABLE := [
 		move = 0.70, range = "MELEE", sight = 4, type = "MELEE",
 		accent = Color(0.78, 0.62, 0.26),
 		ability = &"rally_banner", mana = 25.0,
-		note = "Thick and nearly harmless with its own hands. When its bar fills it raises a banner, and everyone of yours near it shrugs off part of every blow and walks faster — then the first enemy it strikes, it plants the flag right there and the ground keeps the blessing for a while.",
+		note = "Thick and nearly harmless with its own hands. When its bar fills it plants a banner where it stands, and everyone of yours around that flag shrugs off part of every blow and walks faster for as long as it flies.",
 	},
 ]
 
@@ -1092,7 +1092,7 @@ const ABILITY_TABLE := [
 	},
 	{
 		id = &"rally_banner", name = "Rally Banner", kind = "BANNER", cast_time = 0.4,
-		desc = "Raises a banner. While it carries it, allies within 2 tiles (itself included) resist 15% of all damage, +2% a tier, and move 20% faster. The first enemy it strikes, it plants the flag on the spot: the ground round it keeps the same blessing for 10 seconds, and its next full bar raises a new banner.",
+		desc = "Plants a banner on its tile. For 10 seconds, allies within 2 tiles of the flag (the Bannerman included) resist 15% of all damage, +2% a tier, and move 20% faster. One banner at a time: the next full bar waits until this one comes down.",
 		banner_radius = 2, banner_resist = 0.15, banner_resist_per_tier = 0.02,
 		banner_move = 0.20, banner_seconds = 10.0,
 	},

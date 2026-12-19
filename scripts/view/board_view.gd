@@ -71,6 +71,8 @@ var _drag_uid := -1
 var _drag_from := Vector2i(-1, -1)
 var _drag_pos := Vector2.ZERO
 var _flashes: Array[Dictionary] = []
+## Planted banners standing on the board: {cell, left, total, color}.
+var _flags: Array[Dictionary] = []
 ## Persistent, unlike everything else in this file that is drawn over the board:
 ## a mana aura lasts from the cast until the caster dies, so it is keyed by uid
 ## and removed by name rather than counted down.
@@ -560,6 +562,18 @@ func effects() -> AbilityFx:
 	return _fx
 
 
+## A planted banner: a pole and pennant stuck in the corner of `cell`, standing for
+## `duration` seconds and fading in its last moments.
+func plant_flag(cell: Vector2i, color: Color, duration: float) -> void:
+	_flags.append({cell = cell, color = color, left = duration, total = maxf(duration, 0.01)})
+	set_process(true)
+	queue_redraw()
+
+
+func flag_count() -> int:
+	return _flags.size()
+
+
 func flash_cells(cells: Array, color: Color, duration: float) -> void:
 	_flashes.append({cells = cells.duplicate(), color = color,
 		left = duration, total = maxf(duration, 0.01)})
@@ -650,6 +664,14 @@ func _process(delta: float) -> void:
 			_flashes.remove_at(i)
 		i -= 1
 	busy = busy or not _flashes.is_empty()
+
+	var fi := _flags.size() - 1
+	while fi >= 0:
+		_flags[fi].left -= delta
+		if _flags[fi].left <= 0.0:
+			_flags.remove_at(fi)
+		fi -= 1
+	busy = busy or not _flags.is_empty()
 
 	i = _floaters.size() - 1
 	while i >= 0:
@@ -917,6 +939,8 @@ func _draw() -> void:
 				draw_rect(Rect2(Vector2(c) * tile_size, Vector2(tile_size, tile_size)),
 					col, true)
 
+	_draw_flags()
+
 	if _on_board(_hover) and _drag_uid < 0:
 		draw_rect(Rect2(Vector2(_hover) * tile_size, Vector2(tile_size, tile_size)),
 			COL_HOVER, true)
@@ -1029,6 +1053,25 @@ func _draw_ghosts(enemy: int) -> int:
 			Color(UnitView.tier_color(d.tier), 0.75))
 		drawn += 1
 	return drawn
+
+
+func _draw_flags() -> void:
+	for f in _flags:
+		var c: Vector2i = f.cell
+		if not _on_board(c):
+			continue
+		var a := clampf(float(f.left) / 0.6, 0.0, 1.0)
+		var o := Vector2(c) * tile_size
+		var base := o + Vector2(tile_size * 0.80, tile_size * 0.92)
+		var top := o + Vector2(tile_size * 0.80, tile_size * 0.10)
+		draw_line(base, top, Color(0.42, 0.30, 0.18, a), maxf(2.0, tile_size * 0.05))
+		var col: Color = f.color
+		col.a *= a
+		var w := tile_size * 0.30
+		var h := tile_size * 0.24
+		draw_colored_polygon(PackedVector2Array([top, top + Vector2(-w, h * 0.5),
+			top + Vector2(0.0, h)]), col)
+		draw_circle(top, maxf(1.5, tile_size * 0.04), Color(1.0, 0.92, 0.6, a))
 
 
 func _draw_shots() -> void:
