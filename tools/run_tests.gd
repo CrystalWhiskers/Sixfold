@@ -15809,6 +15809,34 @@ func _test_heart_trial() -> void:
 	bf._ring_turn(bf.boss)
 	_check("and if a move carries her away, she drifts straight back to the middle",
 		BoardModel.tile_distance(bf.boss.cell, BossFight.RING_BOSS_CELL) <= BossFight.RING_ROAM, str(bf.boss.cell))
+	sim.board.move_unit(bf.boss, Vector2i(8, 21))
+	_check("when she teleports to heal in the ring, she goes to the centre, not the back row",
+		BoardModel.tile_distance(bf.retreat_cell(), BossFight.RING_BOSS_CELL) <= BossFight.RING_ROAM,
+		str(bf.retreat_cell()))
+	sim.board.move_unit(bf.boss, bf.retreat_cell())
+	# Her petals at work: counted, and shown on the field.
+	var thorn_i := -1
+	for i in bf.data.petals.size():
+		if bf.data.petals[i].kind == BossPetal.Kind.THORN:
+			thorn_i = i
+	bf._bloom(thorn_i)
+	var striker: UnitInstance = null
+	for v in sim._units:
+		if v.is_alive() and v.team == bf.player_team() and not v.structure and not v.is_ranged():
+			striker = v
+	var procs0 := 0
+	for ev in sim.events:
+		if ev.kind == "petal_proc":
+			procs0 += 1
+	if striker != null:
+		bf._reflect_petals(striker, 100.0)
+	var procs := 0
+	for ev in sim.events:
+		if ev.kind == "petal_proc":
+			procs += 1
+	_check("a bloomed petal's work is counted for the HUD and shown on the field",
+		striker != null and is_equal_approx(float(bf.petal_totals.get(BossPetal.Kind.THORN, 0.0)), 40.0)
+		and procs == procs0 + 1, str(bf.petal_totals))
 	# The song is the clock: the Heart Crystal answers only to her loop strikes.
 	var heart: UnitInstance = bf.crystals[3]
 	heart.current_hp = heart.stat(StatModifier.Stat.MAX_HP)

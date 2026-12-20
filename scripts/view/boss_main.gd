@@ -83,6 +83,8 @@ var _enrage_line: Label = null
 var _enrage_shown := 0
 var _collapse_btn: Button = null
 var _boss_stats: Label = null
+## Her petals, one coloured entry each, along the top of the field.
+var _petal_hud: RichTextLabel = null
 var barracks_hidden := false
 var _results: Control = null
 
@@ -224,6 +226,18 @@ func _build_ui() -> void:
 	root.add_child(_crystal_line)
 	_clock_line = _label(Vector2(24, 86), 14, Color(0.95, 0.88, 0.60))
 	root.add_child(_clock_line)
+	_petal_hud = RichTextLabel.new()
+	_petal_hud.bbcode_enabled = true
+	_petal_hud.fit_content = true
+	_petal_hud.scroll_active = false
+	_petal_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_petal_hud.position = Vector2(24, 108)
+	_petal_hud.size = Vector2(672, 0)
+	_petal_hud.add_theme_font_size_override("normal_font_size", 13)
+	_petal_hud.add_theme_color_override("default_color", Color(0.95, 0.90, 0.80))
+	_petal_hud.add_theme_constant_override("outline_size", 4)
+	_petal_hud.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	root.add_child(_petal_hud)
 	# The two numbers you watch: what the army has dealt, and what it has lost.
 	# Right-aligned on the title row, where the boss's name leaves room.
 	_counter = _label(Vector2(24, 12), 15, Color(0.98, 0.92, 0.80))
@@ -333,6 +347,10 @@ func _process(delta: float) -> void:
 	_follow_song()
 	if _boss_stats != null and fight != null and fight.boss != null:
 		_boss_stats.text = boss_stats_text()
+	if _petal_hud != null:
+		var ptxt := petal_hud_text()
+		if _petal_hud.text != ptxt:
+			_petal_hud.text = ptxt
 	if phase != "fight" or sim == null:
 		return
 	if not sim.is_finished():
@@ -1215,9 +1233,55 @@ func boss_stats_text() -> String:
 	var line := "Boss  ATK %d (x%.2f)  ·  SPD x%.2f  ·  Regen %d/s  ·  Steal %d%%  ·  Hit cap %s  ·  Ranged -%d%%" % [
 		roundi(atk), atk / base, spd, roundi(regen), roundi(steal * 100.0),
 		"none" if is_inf(cap) else str(roundi(cap)), roundi((p.ranged_resist if p.ranged_resist > 0.0 else boss_data.ranged_resist) * 100.0)]
-	if fight.petal_count() > 0:
-		line += "  ·  Petals %d/%d" % [fight.petals_bloomed(), fight.petal_count()]
 	return line
+
+
+func petal_hud_text() -> String:
+	## Her petals at a glance, each in its own colour: what a bloomed one does and what
+	## it has done so far; a withered one struck through; the next one's bloom time.
+	if fight == null or fight.petal_count() == 0:
+		return ""
+	var parts: PackedStringArray = []
+	var next_at := INF
+	for i in boss_data.petals.size():
+		var p: BossPetal = boss_data.petals[i]
+		var st: String = fight.petal_state.get(i, "dormant")
+		var hex := p.color.to_html(false)
+		if st == "withered":
+			parts.append("[color=#8a867c][s]%s[/s][/color]" % p.display_name.replace(" Petal", ""))
+			continue
+		if st != "bloomed":
+			if p.bloom_time >= 0.0:
+				next_at = minf(next_at, p.bloom_time)
+			continue
+		var done := float(fight.petal_totals.get(p.kind, 0.0))
+		var what := ""
+		match p.kind:
+			BossPetal.Kind.GALE:
+				what = "+%d%% attack speed" % roundi(p.power * 100.0)
+			BossPetal.Kind.MIRROR:
+				what = "shots bounce back %d%% · %s returned" % [roundi(p.power * 100.0), _short(done)]
+			BossPetal.Kind.THORN:
+				what = "melee hurts back %d%% · %s returned" % [roundi(p.power * 100.0), _short(done)]
+			BossPetal.Kind.ROOT:
+				what = "heals standing still · %s mended" % _short(done)
+			BossPetal.Kind.EMBER:
+				what = "burning ground · %d tiles set alight" % roundi(done)
+			BossPetal.Kind.POLLEN:
+				what = "%d seedlings every %ds · %d sprouted" % [roundi(p.power), roundi(p.period), roundi(done)]
+		parts.append("[color=#%s]● %s[/color] %s" % [hex, p.display_name.replace(" Petal", ""), what])
+	var head := "Petals %d/%d" % [fight.petals_bloomed(), fight.petal_count()]
+	if parts.is_empty() and next_at < INF and _player != null:
+		return "%s  ·  the first blooms in %s" % [head, _mmss(maxf(next_at - _player.clock(), 0.0))]
+	return head + ":  " + "   ".join(parts)
+
+
+func _short(v: float) -> String:
+	if v >= 10000.0:
+		return "%.0fk" % (v / 1000.0)
+	if v >= 1000.0:
+		return "%.1fk" % (v / 1000.0)
+	return str(roundi(v))
 
 
 func _lanes_standing() -> bool:

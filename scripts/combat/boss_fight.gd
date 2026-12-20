@@ -489,6 +489,25 @@ const RING_DRIFT_TIME := 0.9
 var _wander_left := 20.0
 
 
+func _ring_spot(from: Vector2i) -> Vector2i:
+	## The centre of the field, or the free tile nearest it.
+	var home := RING_BOSS_CELL
+	if from == home or (sim.board.is_empty(home) and not BoardModel.is_blocked(home)):
+		return home
+	var best := from
+	var best_d := 1 << 30
+	for dy in range(-RING_ROAM, RING_ROAM + 1):
+		for dx in range(-RING_ROAM, RING_ROAM + 1):
+			var c := home + Vector2i(dx, dy)
+			if not sim.board.is_empty(c) or BoardModel.is_blocked(c):
+				continue
+			var d := BoardModel.tile_distance(c, home)
+			if d < best_d:
+				best = c
+				best_d = d
+	return best
+
+
 func _ring_turn(u: UnitInstance) -> void:
 	var home := RING_BOSS_CELL
 	var strayed := BoardModel.tile_distance(u.cell, home) > RING_ROAM
@@ -757,6 +776,7 @@ func boss_turn() -> void:
 	if foe != null:
 		u.target = foe
 		if u.can_attack_now():
+			_petal_proc(BossPetal.Kind.GALE, 1.0, foe, 1.5)
 			sim._begin_attack(u)
 		return
 	if is_ring():
@@ -1066,7 +1086,9 @@ func _tick_petals() -> void:
 	# The powers that act on their own.
 	var root := _petal_of(BossPetal.Kind.ROOT)
 	if root != null and boss.state != UnitInstance.State.MOVING:
-		heal_boss(boss.stat(StatModifier.Stat.MAX_HP) * root.power * CombatSim.TICK)
+		var mended := heal_boss(boss.stat(StatModifier.Stat.MAX_HP) * root.power * CombatSim.TICK)
+		if mended > 0.0:
+			_petal_proc(BossPetal.Kind.ROOT, mended, null, 1.0)
 	var pollen := _petal_of(BossPetal.Kind.POLLEN)
 	if pollen != null and data.swarm_kind != null:
 		_pollen_left -= CombatSim.TICK
@@ -1085,6 +1107,7 @@ func _tick_petals() -> void:
 			if not cells.is_empty():
 				sim._emit("boss_summon", {uid = boss.uid, cells = cells, seconds = data.summon_warning,
 					cell = boss.cell, swarm = true})
+				_petal_proc(BossPetal.Kind.POLLEN, cells.size())
 
 
 func _bloom(i: int) -> void:
@@ -1140,12 +1163,49 @@ func _bud_cell() -> Vector2i:
 	return options[sim.rng.randi_range(0, options.size() - 1)]
 
 
+# --- Her petals at work, made visible ------------------------------------------
+
+## What each bloomed petal has done so far, for the HUD: kind -> running total
+## (damage sent back, health mended, tiles set burning, summons sprouted, blows sped).
+var petal_totals: Dictionary = {}
+var _petal_pending: Dictionary = {}
+var _petal_shown: Dictionary = {}
+
+
+func petal_index(kind: int) -> int:
+	## The bloomed petal of this kind, or -1.
+	for i in petal_state:
+		if petal_state[i] == "bloomed" and data.petals[i].kind == kind:
+			return i
+	return -1
+
+
+func _petal_proc(kind: int, amount: float, target: UnitInstance = null, gap := 0.0) -> void:
+	## A petal just did something: counted for the HUD, and shown on the field (at
+	## most once every `gap` seconds, with everything since added together).
+	var i := petal_index(kind)
+	if i < 0:
+		return
+	petal_totals[kind] = float(petal_totals.get(kind, 0.0)) + amount
+	_petal_pending[kind] = float(_petal_pending.get(kind, 0.0)) + amount
+	if sim.elapsed - float(_petal_shown.get(kind, -99.0)) < gap:
+		return
+	_petal_shown[kind] = sim.elapsed
+	var p: BossPetal = data.petals[i]
+	sim._emit("petal_proc", {uid = boss.uid, index = i, petal_kind = kind, name = p.display_name,
+		color = p.color, amount = _petal_pending[kind], cell = boss.cell,
+		target_uid = target.uid if target != null else -1,
+		target_cell = target.cell if target != null else boss.cell})
+	_petal_pending[kind] = 0.0
+
+
 func _reflect_petals(source: UnitInstance, amount: float) -> void:
 	## The thorn petal hurts melee strikers back; the mirror petal, shooters.
 	var p := _petal_of(BossPetal.Kind.MIRROR if source.is_ranged() else BossPetal.Kind.THORN)
 	if p == null or p.power <= 0.0:
 		return
 	sim._damage(source, amount * p.power, boss, true, false, false)
+	_petal_proc(p.kind, amount * p.power, source, 0.3)
 
 
 func on_the_beat(windup: float, telegraph: float) -> float:
@@ -1223,6 +1283,10 @@ const RETREAT_ROWS := 3
 func retreat_cell() -> Vector2i:
 	## The middle of the back of the field: the centre of the top row, or the free tile
 	## nearest it — where she can be seen healing, behind her summons.
+	if is_ring():
+		# In the ring she has no back of the field: she heals where she belongs, at
+		# the heart of it.
+		return _ring_spot(boss.cell)
 	var want := Vector2i(WIDTH / 2, 0)
 	if want == boss.cell or (sim.board.is_empty(want) and not BoardModel.is_blocked(want)):
 		return want
@@ -1704,9 +1768,10 @@ func _strike() -> void:
 	if petal_active(BossPetal.Kind.EMBER) and not is_big(mv):
 		# The ember petal: her ordinary blows leave the ground burning.
 		var ember := _petal_of(BossPetal.Kind.EMBER)
-		_blazes.append({cells = cells, left = 3.0, tick = 0.0, soul = false,
+		_blazes.append({cells = cells, left = 5.0, tick = 0.0, soul = false,
 			dps = boss.stat(StatModifier.Stat.ATTACK_DAMAGE) * ember.power})
-		sim._emit("boss_blaze", {uid = boss.uid, cells = cells, seconds = 3.0, name = ember.display_name})
+		sim._emit("boss_blaze", {uid = boss.uid, cells = cells, seconds = 5.0, name = ember.display_name})
+		_petal_proc(BossPetal.Kind.EMBER, cells.size())
 	if mv.shape == BossMove.Shape.DASH or mv.shape == BossMove.Shape.LEAP \
 			or mv.shape == BossMove.Shape.ONRUSH:
 		_land(mv, cells, aim)

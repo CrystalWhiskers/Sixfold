@@ -954,6 +954,8 @@ func _boss_crown(top: float, width: float, spikes: int, alpha: float) -> void:
 ## The Hollow Bloom's petals as the view knows them: index -> [colour, "bloomed" or
 ## "withered"], set from "petal_bloom" and "petal_wither" events.
 var bloom_petals: Dictionary = {}
+## index -> when (in seconds of Time) that petal last did something: it flares.
+var petal_pulse: Dictionary = {}
 
 
 func _draw_bloom() -> void:
@@ -988,6 +990,11 @@ func _draw_bloom() -> void:
 		else:
 			col = st[0]
 			reach = 1.0 + 0.06 * sin(t * 3.0 + float(i))
+			var flare := clampf(1.0 - (t - float(petal_pulse.get(i, -99.0))) / 0.6, 0.0, 1.0)
+			if flare > 0.0:
+				reach += 0.35 * flare
+				col = col.lerp(Color.WHITE, 0.45 * flare)
+				draw_circle(dir * h * 0.95, h * (0.22 + 0.25 * flare), Color(st[0], 0.35 * flare * alpha))
 		col.a *= alpha
 		var tip := dir * h * reach
 		# A broad teardrop petal: widest two thirds of the way out.

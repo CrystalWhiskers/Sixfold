@@ -232,18 +232,18 @@ func _petals() -> Array[BossPetal]:
 	# In the order she grows them, and clockwise from the top round her heart (and round
 	# her flower field): aqua, purple, green, orange, yellow, blue.
 	var out: Array[BossPetal] = [
-		_petal(&"gale", "Gale Petal", K.GALE, "she attacks 35% faster",
-			Color(0.30, 0.92, 0.90), 0.35, 0.95),
-		_petal(&"mirror", "Mirror Petal", K.MIRROR, "ranged blows on her come back at the shooter for 25%",
-			Color(0.66, 0.36, 0.92), 0.25, 0.82),
-		_petal(&"thorn", "Thorn Petal", K.THORN, "melee blows on her hurt the striker for 25%",
-			Color(0.36, 0.82, 0.30), 0.25, 0.68),
-		_petal(&"ember", "Ember Petal", K.EMBER, "her ordinary blows leave the ground burning",
+		_petal(&"gale", "Gale Petal", K.GALE, "she attacks 50% faster",
+			Color(0.30, 0.92, 0.90), 0.5, 0.95),
+		_petal(&"mirror", "Mirror Petal", K.MIRROR, "ranged blows on her come back at the shooter for 40%",
+			Color(0.66, 0.36, 0.92), 0.4, 0.82),
+		_petal(&"thorn", "Thorn Petal", K.THORN, "melee blows on her hurt the striker for 40%",
+			Color(0.36, 0.82, 0.30), 0.4, 0.68),
+		_petal(&"ember", "Ember Petal", K.EMBER, "her ordinary blows leave the ground burning for 5 seconds",
 			Color(1.00, 0.55, 0.15), 0.5, 0.52),
-		_petal(&"pollen", "Pollen Petal", K.POLLEN, "four seedlings sprout round her every 14 seconds",
+		_petal(&"pollen", "Pollen Petal", K.POLLEN, "four seedlings sprout round her every 12 seconds",
 			Color(1.00, 0.90, 0.25), 4.0, 0.36),
-		_petal(&"root", "Root Petal", K.ROOT, "she regenerates while she stands still",
-			Color(0.25, 0.45, 1.00), 0.001, 0.20),
+		_petal(&"root", "Root Petal", K.ROOT, "she regenerates 0.2% of her health a second while she stands still",
+			Color(0.25, 0.45, 1.00), 0.002, 0.20),
 	]
-	out[4].period = 14.0
+	out[4].period = 12.0
 	return out
