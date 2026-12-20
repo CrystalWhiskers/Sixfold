@@ -15602,8 +15602,17 @@ func _test_hollow_bloom() -> void:
 	_check("she fights in her own arena, the Withered Garden, a legal map that keeps every crystal clear",
 		bloom.arena == &"garden" and garden.invalid_reason().is_empty()
 		and garden.rows != BossFight.make_map().rows and open_near, garden.invalid_reason())
-	_check("her music is kept off the Arbiter's themes until hers is added",
-		bloom.phases.all(func(ph): return ph.music_path.is_empty()) and bloom.music_bpm > 0.0)
+	_check("her music is her own song, not the Arbiter's themes: one song and video for the whole fight",
+		bloom.phases.all(func(ph): return ph.music_path.is_empty())
+		and bloom.background_music.ends_with(".ogg") and bloom.background_video.ends_with(".ogv")
+		and arb.background_music.is_empty() and arb.background_video.is_empty())
+	var dawns := true
+	for i in bloom.petals.size():
+		if not is_equal_approx(bloom.petals[i].bloom_time, 96.0 + 192.0 * i):
+			dawns = false
+	_check("80 BPM, and a petal blooms at each dawn break of the song (1:36, then every 3:12)",
+		is_equal_approx(bloom.music_bpm, 80.0) and dawns
+		and is_zero_approx(fmod(96.0, 60.0 / bloom.music_bpm)))
 	var s := _boss_board([["warden", "archer"], [], []], bloom.duplicate(true))
 	var bf: BossFight = s.bf
 	var sim: CombatSim = s.sim

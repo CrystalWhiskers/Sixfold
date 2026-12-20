@@ -605,6 +605,11 @@ func play_music(name: String) -> void:
 	_music.play()
 
 
+func music_position() -> float:
+	## Seconds into whatever the music player is playing; 0 when it is silent.
+	return _music.get_playback_position() if _music != null and _music.playing else 0.0
+
+
 func now_playing() -> String:
 	## Which track is on the music player right now, or "" for silence. Exists for
 	## the settings screen's track preview: it has to put back whatever it

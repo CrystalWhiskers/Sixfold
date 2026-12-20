@@ -157,6 +157,13 @@ extends Resource
 @export var arena: StringName = &""
 @export var music_bpm: float = 0.0
 @export var music_offset: float = 0.0
+## A video played behind her field, looped (tiles go see-through over it), and the song
+## that goes with it, played as her music for the whole fight instead of per-phase
+## tracks. Both restart together when the fight starts, so her beat-timed moves and
+## `bloom_time`s line up with them. "" for none, and either is skipped if its file is
+## not on this machine.
+@export var background_video: String = ""
+@export var background_music: String = ""
 ## The first phase (0-based) flankers come in; 1 keeps them out of phase 1.
 @export var flank_from_phase: int = 0
 ## A shade arrives with a blast: this many of its own hits to every one of the army

@@ -136,7 +136,7 @@ func _ready() -> void:
 	_player.event_played.connect(_on_event)
 	_player.finished.connect(_on_finished)
 	_build_ui()
-	if not boss_data.petals.is_empty():
+	if not _build_video() and not boss_data.petals.is_empty():
 		_build_dawn()
 	_refresh_prep_hud()
 
@@ -290,12 +290,14 @@ func _on_fight() -> void:
 	_view.rebuild()
 	_player.speed = SPEEDS[_speed_idx]
 	_player.live = true
+	_restart_song()
 	_player.play(_view, sim.events, units)
 	_status.text = "Hold the field. The Barracks stays open: Supply keeps coming in."
 	_counter.text = counter_text()
 
 
 func _process(delta: float) -> void:
+	_follow_song()
 	if _boss_stats != null and fight != null and fight.boss != null:
 		_boss_stats.text = boss_stats_text()
 	if phase != "fight" or sim == null:
@@ -806,6 +808,100 @@ func _on_menu() -> void:
 	get_tree().change_scene_to_file(MENU_SCENE)
 
 
+# --- The Hollow Bloom's video --------------------------------------------------
+#
+# When her data names a background video and it is on this machine, it plays behind
+# the top of the screen (the HUD and the field), looped, in place of the gradient
+# sky: the ground tiles turn see-through so it shows between the units. Its song is
+# her music for the whole fight. The video carries no sound of its own; the song plays
+# on the game's music player (so the volume settings apply) and the video follows it,
+# starting over whenever the song does.
+
+## The part of the screen the video covers: everything above the Barracks.
+const VIDEO_RECT := Rect2(0.0, 0.0, 720.0, 840.0)
+## How solid the ground stays over the video.
+const VIDEO_GROUND_ALPHA := 0.35
+## How far the video may wander from the song, in seconds, before it is pulled back.
+const VIDEO_DRIFT := 0.4
+var _resync_wait := 0.0
+var _video: VideoStreamPlayer = null
+var _song_pos := 0.0
+
+
+func has_video() -> bool:
+	return _video != null
+
+
+func _has_file(path: String) -> bool:
+	return not path.is_empty() and ResourceLoader.exists(path)
+
+
+func _build_video() -> bool:
+	if boss_data == null or not _has_file(boss_data.background_video):
+		return false
+	var stream := load(boss_data.background_video) as VideoStream
+	if stream == null:
+		return false
+	var layer := CanvasLayer.new()
+	layer.layer = -1
+	add_child(layer)
+	# Under the video, and under the Barracks below it: a dark night.
+	var under := ColorRect.new()
+	under.color = Color(0.03, 0.02, 0.05)
+	under.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	under.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(under)
+	_video = VideoStreamPlayer.new()
+	_video.stream = stream
+	_video.expand = true
+	_video.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_video.volume_db = -80.0
+	_video.finished.connect(_restart_video)
+	layer.add_child(_video)
+	# Placed once it is in the tree: a size set before that is lost to the stream's own.
+	_video.position = VIDEO_RECT.position
+	_video.size = VIDEO_RECT.size
+	_video.custom_minimum_size = VIDEO_RECT.size
+	_video.play()
+	_view.ground_alpha = VIDEO_GROUND_ALPHA
+	_outline_hud()
+	return true
+
+
+func _restart_video() -> void:
+	if _video != null:
+		_video.stop()
+		_video.play()
+
+
+func _restart_song() -> void:
+	## Back to the top of the song and the video together: called when the fight
+	## starts, so the fight's clock and the music's agree from the first beat.
+	if boss_data == null or not _has_file(boss_data.background_music):
+		return
+	Audio.stop_music()
+	_play_phase_music(0)
+	_song_pos = 0.0
+	_restart_video()
+
+
+func _follow_song() -> void:
+	## The video follows the song: whenever the two drift apart by more than a few
+	## frames (the song looping, a stall, a hiccup) the video is put back on the
+	## song's position.
+	if _video == null or not Audio.now_playing().begins_with("boss_song"):
+		return
+	var pos := Audio.music_position()
+	if not _video.is_playing():
+		_video.play()
+	_resync_wait -= get_process_delta_time()
+	if _resync_wait <= 0.0 and absf(_video.stream_position - pos) > VIDEO_DRIFT:
+		# At most once a second, so a seek that lands a little off is not chased.
+		_video.stream_position = pos
+		_resync_wait = 1.0
+	_song_pos = pos
+
+
 # --- The Hollow Bloom's sky ----------------------------------------------------
 #
 # Behind her field the sky goes from night to dawn with her music: each new phase
@@ -851,6 +947,10 @@ func _build_dawn() -> void:
 	_dawn_flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_dawn_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(_dawn_flash)
+	_outline_hud()
+
+
+func _outline_hud() -> void:
 	# A light sky behind light text: every line of the HUD gets a dark outline.
 	for l in [_title, _crystal_line, _clock_line, _counter, _enrage_line, _boss_stats, _status]:
 		if l != null:
@@ -884,6 +984,11 @@ func _play_phase_music(index: int) -> bool:
 	## Theme 1 that starts on the setup screen runs on into the fight unbroken.
 	if boss_data == null or index < 0 or index >= boss_data.phases.size():
 		return false
+	if _has_file(boss_data.background_music):
+		# One song for the whole fight: the same key every phase, so it plays on.
+		if Audio.play_segment("boss_song", boss_data.background_music, 0.0, 0.0):
+			_track = "Flower Boss"
+			return true
 	var p := boss_data.phases[index]
 	if Audio.play_segment("boss_phase_%d" % index, p.music_path, p.music_from, p.music_to):
 		_track = p.music_label

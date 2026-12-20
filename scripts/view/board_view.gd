@@ -46,6 +46,9 @@ const KEY_PAN := 46.0
 @export var player_team := BoardModel.TEAM_B
 ## Draw void tiles as still water (the Withered Garden's ponds) instead of leaving them out.
 var water_voids := false
+## How solid the ground is. Below 1 the tiles are see-through, for a board drawn over
+## a moving background (the Hollow Bloom's video); walls and units stay solid.
+var ground_alpha := 1.0
 @export var interactive := true
 
 var fog := false
@@ -901,12 +904,14 @@ func _draw() -> void:
 				if water_voids:
 					# A still pond: dark water with a pale ripple.
 					var pond := Rect2(Vector2(x, y) * tile_size, Vector2(tile_size, tile_size))
-					draw_rect(pond, Color(0.10, 0.22, 0.28), true)
+					draw_rect(pond, Color(0.10, 0.22, 0.28, ground_alpha), true)
 					draw_arc(pond.get_center(), tile_size * 0.28, 0.3, 2.6, 12,
 						Color(0.55, 0.80, 0.85, 0.5), 1.2)
 				continue
 			var r := Rect2(Vector2(x, y) * tile_size, Vector2(tile_size, tile_size))
-			draw_rect(r, _tile_color(cell), true)
+			var tc := _tile_color(cell)
+			tc.a *= ground_alpha
+			draw_rect(r, tc, true)
 			if BoardModel.is_wall(cell):
 				_draw_wall(r, BoardModel.is_breakable(cell),
 					BoardModel.wall_fraction(cell))
@@ -1286,7 +1291,9 @@ func _draw_zones() -> void:
 			var z: int = zone_of.call(c)
 			var r := Rect2(Vector2(c) * tile_size, Vector2(tile_size, tile_size))
 			if z >= 0 and z < zone_colors.size():
-				draw_rect(r, zone_colors[z], true)
+				var zc: Color = zone_colors[z]
+				zc.a *= ground_alpha
+				draw_rect(r, zc, true)
 			# A border on the right and the bottom edge wherever the zone changes.
 			var right := c + Vector2i(1, 0)
 			if right.x < BoardModel.WIDTH and int(zone_of.call(right)) != z:

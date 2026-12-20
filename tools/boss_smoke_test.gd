@@ -81,7 +81,14 @@ func _ready() -> void:
 	_check("dragging in the Barracks moves a unit to another slot",
 		b.at(0, 0) == null and b.at(0, b.slot_count() - 1) == moving)
 
-	var music_here := ResourceLoader.exists("res://audio/boss/gebura_battle.mp3")
+	var bloom_song: bool = scn.has_video()
+	var music_here := ResourceLoader.exists("res://audio/boss/gebura_battle.mp3") and not bloom_song
+	if bloom_song:
+		_check("the Bloom plays her video behind the field, over see-through ground",
+			scn._video.is_playing() and scn._view.ground_alpha < 1.0 and scn._dawn_sky == null)
+		_check("and her song from the moment the mode opens", Audio.now_playing() == "boss_song",
+			Audio.now_playing())
+		Audio._music.seek(30.0)
 	# Without her themes (the web build), each phase still gets a theme of its own:
 	# one of the game's boss tracks, a different one for each of the four.
 	var stand: Array[String] = []
@@ -99,13 +106,19 @@ func _ready() -> void:
 			"playing %s" % Audio.now_playing())
 		Audio._music.seek(30.0)
 	scn._on_fight()
+	if bloom_song:
+		_check("Fight starts her song and video again from the top, in step with the fight",
+			Audio.now_playing() == "boss_song" and Audio._music.get_playback_position() < 5.0
+			and scn._video.is_playing(), "at %.1fs" % Audio._music.get_playback_position())
 	if music_here:
 		_check("and Fight carries it on without starting it again",
 			Audio.now_playing() == "boss_phase_0"
 			and Audio._music.get_playback_position() >= 29.0,
 			"at %.1fs" % Audio._music.get_playback_position())
 	_check("Fight starts the live fight", scn.phase == "fight" and scn._player.live)
-	_check("the Arbiter has no dawn sky; it is the Bloom's", scn._dawn_sky == null)
+	if not bloom_song:
+		_check("the Arbiter has no dawn sky or video; they are the Bloom's",
+			scn._dawn_sky == null and not scn.has_video())
 	scn._ask_quit()
 	await get_tree().process_frame
 	_check("Menu mid-fight asks before quitting, and stays put",

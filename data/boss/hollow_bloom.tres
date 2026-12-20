@@ -107,6 +107,7 @@ note = "she attacks 35% faster"
 color = Color(0.65, 0.9, 0.95, 1)
 power = 0.35
 bloom_at_hp = 0.95
+bloom_time = 96.0
 bud = SubResource("Resource_pg0g7")
 
 [sub_resource type="Resource" id="Resource_0ppox"]
@@ -128,6 +129,7 @@ note = "melee blows on her hurt the striker for 25%"
 color = Color(0.45, 0.75, 0.35, 1)
 power = 0.25
 bloom_at_hp = 0.82
+bloom_time = 288.0
 bud = SubResource("Resource_0ppox")
 
 [sub_resource type="Resource" id="Resource_l4vku"]
@@ -149,6 +151,7 @@ note = "her ordinary blows leave the ground burning"
 color = Color(0.98, 0.55, 0.25, 1)
 power = 0.5
 bloom_at_hp = 0.68
+bloom_time = 480.0
 bud = SubResource("Resource_l4vku")
 
 [sub_resource type="Resource" id="Resource_fcmsh"]
@@ -170,6 +173,7 @@ note = "ranged blows on her come back at the shooter for 25%"
 color = Color(0.8, 0.8, 0.95, 1)
 power = 0.25
 bloom_at_hp = 0.52
+bloom_time = 672.0
 bud = SubResource("Resource_fcmsh")
 
 [sub_resource type="Resource" id="Resource_tjbtr"]
@@ -192,6 +196,7 @@ color = Color(0.95, 0.85, 0.35, 1)
 power = 4.0
 period = 14.0
 bloom_at_hp = 0.36
+bloom_time = 864.0
 bud = SubResource("Resource_tjbtr")
 
 [sub_resource type="Resource" id="Resource_4cdhe"]
@@ -213,6 +218,7 @@ note = "she regenerates while she stands still"
 color = Color(0.55, 0.35, 0.25, 1)
 power = 0.001
 bloom_at_hp = 0.2
+bloom_time = 1056.0
 bud = SubResource("Resource_4cdhe")
 
 [sub_resource type="Resource" id="Resource_sdp7w"]
@@ -732,7 +738,10 @@ drop_cooldown_base = 15.0
 drop_cooldown_per_tier = 15.0
 petals = Array[ExtResource("3_pqpjl")]([SubResource("Resource_rk50r"), SubResource("Resource_6o0k4"), SubResource("Resource_1o5lr"), SubResource("Resource_iv0h3"), SubResource("Resource_nvmof"), SubResource("Resource_slhvn")])
 arena = &"garden"
-music_bpm = 120.0
+music_bpm = 80.0
+music_offset = 0.18
+background_video = "res://audio/boss/flower_boss.ogv"
+background_music = "res://audio/boss/flower_boss.ogg"
 flank_from_phase = 1
 minion_burst_mult = 2.5
 minion_ward_per_shade = 0.06

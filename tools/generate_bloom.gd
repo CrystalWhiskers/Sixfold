@@ -40,6 +40,9 @@ const MINIONS := {
 	&"ember_caster": ["Spore Caster", Color(0.75, 0.55, 0.85)],
 }
 const PHASES := ["Seedling", "Unfurling", "Full Bloom", "Withering Rage"]
+## The song: the first dawn break and the length of one cycle, in seconds.
+const DAWN_AT := 96.0
+const CYCLE := 192.0
 
 
 func _initialize() -> void:
@@ -65,10 +68,16 @@ func _initialize() -> void:
 	b.bud_max_range = 8
 	# She fights in her own arena, the Withered Garden.
 	b.arena = &"garden"
-	# Placeholder tempo until her music is in: the blow of every wound-up move lands on
-	# a beat of this.
-	b.music_bpm = 120.0
-	b.music_offset = 0.0
+	# Her video and its song (the Flower Boss video, kept on this machine only:
+	# audio/boss/ is never committed). The song is 80 BPM in 3:12 cycles of 256 beats;
+	# the sky breaks into dawn at 1:36 of each cycle, beat 128, and that is when her
+	# petals bloom, one a cycle, unless her health brings one on sooner.
+	b.background_video = "res://audio/boss/flower_boss.ogv"
+	b.background_music = "res://audio/boss/flower_boss.ogg"
+	b.music_bpm = 80.0
+	b.music_offset = 0.18
+	for i in b.petals.size():
+		b.petals[i].bloom_time = DAWN_AT + CYCLE * i
 	var err := ResourceSaver.save(b, OUT)
 	print("  %s  err=%d" % [OUT, err])
 	quit()

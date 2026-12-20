@@ -15,6 +15,7 @@ export/
 Thumbs.db
 desktop.ini
 
-# Boss defence music: commercial tracks (Library of Ruina), for personal use on this
-# machine only. Nothing in that folder is committed and nothing is exported.
+# Boss defence music and the Hollow Bloom's video: other people's work (Library of
+# Ruina tracks, the Flower Boss video), for personal use only. Nothing in that folder
+# is committed to the public repo; the web export does pack it.
 audio/boss/
