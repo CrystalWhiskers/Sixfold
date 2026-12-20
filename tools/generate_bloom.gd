@@ -29,15 +29,18 @@ const MOVE_NAMES := {
 	&"scarlet_sanctum": "Hollow Sanctum", &"crimson_recovery": "Deep Rooting",
 }
 ## The Arbiter's summon ids -> the Bloom's names and colours for them.
+## Her garden's summons: each Arbiter summon she inherits becomes a plant of her own,
+## with its own id (and so its own drawing) and its own trick in place of the
+## Arbiter's. [new id, name, colour].
 const MINIONS := {
-	&"crimson_shade": ["Sprout", Color(0.45, 0.75, 0.40)],
-	&"headhunter": ["Stalk Hunter", Color(0.30, 0.55, 0.25)],
-	&"berserker": ["Bramble Brute", Color(0.45, 0.40, 0.20)],
-	&"scarlet_thorn": ["Thornspitter", Color(0.60, 0.80, 0.35)],
-	&"blood_chalice": ["Sap Pod", Color(0.70, 0.60, 0.25)],
-	&"thrall": ["Seedling", Color(0.50, 0.65, 0.30)],
-	&"stalker": ["Creeper", Color(0.40, 0.30, 0.55)],
-	&"ember_caster": ["Spore Caster", Color(0.75, 0.55, 0.85)],
+	&"crimson_shade": [&"sprout", "Sprout", Color(0.45, 0.80, 0.40)],
+	&"headhunter": [&"stalk_hunter", "Stalk Hunter", Color(0.30, 0.60, 0.30)],
+	&"berserker": [&"bramble_brute", "Bramble Brute", Color(0.50, 0.38, 0.20)],
+	&"scarlet_thorn": [&"thornspitter", "Thornspitter", Color(0.62, 0.82, 0.30)],
+	&"blood_chalice": [&"sap_pod", "Sap Pod", Color(0.85, 0.65, 0.25)],
+	&"thrall": [&"seedling", "Seedling", Color(0.55, 0.72, 0.32)],
+	&"stalker": [&"creeper", "Creeper", Color(0.45, 0.32, 0.58)],
+	&"ember_caster": [&"spore_caster", "Spore Caster", Color(0.78, 0.55, 0.88)],
 }
 const PHASES := ["Seedling", "Unfurling", "Full Bloom", "Withering Rage"]
 ## The song: the first dawn break and the length of one cycle, in seconds.
@@ -63,6 +66,17 @@ func _initialize() -> void:
 		ph.music_label = "Bloom %d" % (i + 1)
 	_rename_moves(b)
 	_rename_minions(b)
+	# Her Heart Trial: she plants a Heartseed and wards it; only units dropped from
+	# the Barracks while it stands can break it.
+	b.trial_name = "Heartseed Trial"
+	b.trial_core_name = "Heartseed"
+	b.trial_first = 150.0
+	b.trial_every = 180.0
+	b.trial_seconds = 25.0
+	b.trial_core_hp = 7000.0
+	b.trial_stagger = 6.0
+	b.trial_fail_heal = 0.05
+	b.trial_fail_crystal = 0.15
 	b.petals = _petals()
 	b.bud_min_range = 4
 	b.bud_max_range = 8
@@ -119,8 +133,56 @@ func _rename_minions(b: BossData) -> void:
 		kinds.append_array(b.gate_move.retreat_summons)
 	for k in kinds:
 		if k != null and MINIONS.has(k.id):
-			k.display_name = MINIONS[k.id][0]
-			k.accent = MINIONS[k.id][1]
+			_garden_summon(k)
+			if k.id == &"sprout" and b.minion_kind == null:
+				# Her ordinary summons are Sprouts too, trick and all.
+				b.minion_kind = k
+	b.minion_id = &"sprout"
+
+
+func _garden_summon(k: BossMinion) -> void:
+	var row: Array = MINIONS[k.id]
+	var was := k.id
+	k.id = row[0]
+	k.display_name = row[1]
+	k.accent = row[2]
+	# Nothing of the Arbiter's own tricks comes along...
+	k.burst_mult = 0.0
+	k.soul_taker = false
+	k.cleave_radius = 0
+	k.splash_radius = 0
+	k.splash_share = 0.0
+	k.heal_boss = 0.0
+	# ...each gets one of its own.
+	match was:
+		&"crimson_shade":
+			# Pops when cut down, spattering everything beside it.
+			k.death_burst_mult = 1.5
+		&"headhunter":
+			# Still hunts your highest tier; its first lash roots its prey.
+			k.first_strike_stun = 2.0
+		&"berserker":
+			# Wades into the crowd; striking its thorny hide in melee hurts.
+			k.thorns_share = 0.35
+		&"scarlet_thorn":
+			# Its thorns fly through three in a line.
+			k.pierce_targets = 3
+		&"blood_chalice":
+			# Mends her other summons round it instead of her.
+			k.mend_allies = 0.04
+			k.mend_radius = 2
+		&"thrall":
+			# Cut down, it grows back once, a little smaller.
+			k.regrow_share = 0.6
+			k.regrow_seconds = 3.0
+		&"stalker":
+			# Comes up out of the ground behind your bows, and that first strike is heavy.
+			k.burrow_seconds = 8.0
+			k.ambush_mult = 2.5
+		&"ember_caster":
+			# Its bolts leave a cloud of spores on the ground round what they hit.
+			k.spore_seconds = 4.0
+			k.spore_share = 0.25
 
 
 func _bud(id: StringName, name: String, color: Color) -> BossMinion:

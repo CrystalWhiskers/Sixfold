@@ -522,6 +522,7 @@ func start() -> void:
 	move_index = 0
 	marked = {}
 	waves = 0
+	trial_next = data.trial_first
 	wave_left = data.wave_seconds
 	gap_left = _phase().gap if _phase() != null else 999.0
 	_apply_phase_mods()
@@ -622,6 +623,9 @@ func player_target(u: UnitInstance) -> UnitInstance:
 	## at arm's length. Otherwise the unit marches on the boss.
 	if not boss.is_alive():
 		return null
+	if trial_core != null and trial_core.is_alive() and _trial_hands.has(u.uid):
+		# Dropped for the trial: straight for the key part.
+		return trial_core
 	var reach := sim.reach_against(u, boss)
 	if BoardModel.in_reach(u.cell, boss.cell, reach) and sim._has_shot(u, boss):
 		return boss
@@ -630,6 +634,8 @@ func player_target(u: UnitInstance) -> UnitInstance:
 	for m in _her_side():
 		if not m.is_alive() or m.team != boss_team() or m.is_hidden():
 			continue
+		if m == trial_core and not _trial_hands.has(u.uid):
+			continue  # warded: only the units dropped for the trial can hurt it
 		if not BoardModel.in_reach(u.cell, m.cell, sim.reach_against(u, m)):
 			continue
 		var d := BoardModel.tile_distance(u.cell, m.cell)
@@ -1715,6 +1721,8 @@ func tick() -> void:
 	_tick_boosts()
 	_tick_rebuilds()
 	_tick_summons()
+	_tick_summon_tricks()
+	_tick_trial()
 	_refresh_upgrades()
 	_check_crystals()
 	_check_phase()
@@ -1920,7 +1928,9 @@ func drop_unit(base: UnitData, cell: Vector2i) -> UnitInstance:
 	if sim._pending_units.size() == before:
 		return null
 	var u: UnitInstance = sim._pending_units.back()
-	sim._emit("unit_dropped", {uid = u.uid, cell = at})
+	if trial_active():
+		_trial_hands[u.uid] = true
+	sim._emit("unit_dropped", {uid = u.uid, cell = at, trial = trial_active()})
 	return u
 
 
@@ -2078,7 +2088,7 @@ var _ward_shades := 0
 func shades_alive() -> int:
 	var n := 0
 	for u in sim._units:
-		if u.is_alive() and u.team == boss_team() and u != boss and u.data.id == MINION_ID:
+		if u.is_alive() and u.team == boss_team() and u != boss and u.data.id == _shade_id():
 			n += 1
 	return n
 
@@ -2320,6 +2330,9 @@ var _heal_rate: Dictionary = {}
 
 func _spawn_minion(cell: Vector2i, power: float, kind: BossMinion = null) -> UnitInstance:
 	## One summon stepping out of its circle: an ordinary shade, or `kind`.
+	var raw_power := power
+	if kind == null and data.minion_kind != null:
+		kind = data.minion_kind
 	power *= 1.0 + data.enrage_minions * float(enrage_stacks)
 	power *= maxf(data.summon_power_mult, 0.01)
 	# And they grow with the fight on both sides: with everything she has gained
@@ -2339,7 +2352,7 @@ func _spawn_minion(cell: Vector2i, power: float, kind: BossMinion = null) -> Uni
 	md.tier = minion_tier()
 	var burst := data.minion_burst_mult
 	if kind == null:
-		md.id = MINION_ID
+		md.id = _shade_id()
 		md.display_name = data.minion_name
 		md.max_hp = data.minion_hp * power
 		md.attack_damage = data.minion_attack * power
@@ -2362,6 +2375,7 @@ func _spawn_minion(cell: Vector2i, power: float, kind: BossMinion = null) -> Uni
 		md.empower_splash_radius = kind.cleave_radius
 		md.splash_radius = kind.splash_radius
 		md.splash_share = kind.splash_share
+		md.pierce_targets = maxi(kind.pierce_targets, 1)
 	var m := UnitInstance.create(md, boss_team())
 	if not sim.board.force_place(m, cell):
 		return null
@@ -2372,6 +2386,11 @@ func _spawn_minion(cell: Vector2i, power: float, kind: BossMinion = null) -> Uni
 		_heal_rate[m.uid] = kind.heal_boss
 	if kind != null:
 		_targeting[m.uid] = kind.targeting
+		_kind_of[m.uid] = kind
+		_power_of[m.uid] = raw_power
+		if kind.burrow_seconds > 0.0:
+			m.stealth_left = kind.burrow_seconds
+			_burrowed[m.uid] = true
 		if kind.soul_taker:
 			_soul_takers[m.uid] = true
 		if kind.cleave_radius > 0:
@@ -2403,6 +2422,257 @@ func _shade_burst(m: UnitInstance, mult: float) -> void:
 	for v in sim.board.units_in_box(m.cell, r, player_team()):
 		if v.is_alive() and not v.structure and not v.sealed:
 			sim._damage(v, dmg, m, true)
+
+
+# --- The Heart Trial: the drop minigame ----------------------------------------
+#
+# Every so often she plants a key part of herself on the field and wards it: nothing
+# already fighting can hurt it. Only units DROPPED from the Barracks while the trial
+# runs can break it — every drop cooldown is reset when it starts, so the whole
+# Barracks is a hand of cards to play. Break it in time and she staggers; let the
+# clock run out and she heals and every crystal cracks.
+
+## Where the key part may be planted: one in each side's upper reach and one low in
+## the middle. The trial picks the one with the least of the army near it.
+const TRIAL_ANCHORS := [Vector2i(2, 6), Vector2i(14, 6), Vector2i(8, 19)]
+const TRIAL_CORE_ID := &"heart_core"
+var trial_core: UnitInstance = null
+var trial_left := 0.0
+var trial_next := 0.0
+var trials_won := 0
+var trials_lost := 0
+## uid -> true for the units dropped while the trial runs: the only hands that can
+## break the key part.
+var _trial_hands: Dictionary = {}
+var _trial_closing := false
+
+
+func has_trial() -> bool:
+	return data != null and not data.trial_name.is_empty()
+
+
+func trial_active() -> bool:
+	return trial_core != null
+
+
+func is_trial_hand(u: UnitInstance) -> bool:
+	return u != null and _trial_hands.has(u.uid)
+
+
+func may_hurt_minion(victim: UnitInstance, source: UnitInstance) -> bool:
+	## The key part is warded against everything but the hands dropped for it.
+	if victim == null or victim != trial_core or _trial_closing:
+		return true
+	return source != null and _trial_hands.has(source.uid)
+
+
+func _trial_cell() -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var best_n := 1 << 30
+	for k in TRIAL_ANCHORS.size():
+		# Rotated by how many trials have run, so ties do not always pick the same.
+		var a: Vector2i = TRIAL_ANCHORS[(k + trials_won + trials_lost) % TRIAL_ANCHORS.size()]
+		var n := sim.board.units_in_box(a, 4, player_team()).size()
+		if n < best_n:
+			best_n = n
+			best = a
+	return _free_tile_near(best, [])
+
+
+func _tick_trial() -> void:
+	if not has_trial() or boss == null or not boss.is_alive():
+		return
+	if trial_active():
+		trial_left -= CombatSim.TICK
+		if not trial_core.is_alive():
+			_end_trial(true)
+		elif trial_left <= 0.0:
+			_end_trial(false)
+		return
+	trial_next -= CombatSim.TICK
+	if trial_next > 0.0:
+		return
+	# Not while she is between bars, retreating or behind her health gate.
+	if pause_left > 0.0 or bool(marked.get("retreat", false)) or boss.sealed:
+		trial_next = 2.0
+		return
+	_begin_trial()
+
+
+func _begin_trial() -> void:
+	var cell := _trial_cell()
+	if cell == Vector2i(-1, -1):
+		trial_next = 5.0
+		return
+	var kind := BossMinion.new()
+	kind.id = TRIAL_CORE_ID
+	kind.display_name = data.trial_core_name
+	kind.max_hp = data.trial_core_hp
+	kind.attack_damage = 0.0
+	kind.can_move = false
+	kind.can_attack = false
+	kind.accent = data.accent
+	var core := _spawn_minion(cell, 1.0, kind)
+	if core == null:
+		trial_next = 5.0
+		return
+	trial_core = core
+	trial_left = data.trial_seconds
+	_trial_hands.clear()
+	if barracks != null:
+		# The whole Barracks is ready to drop.
+		barracks.drop_cd.clear()
+		barracks.changes += 1
+	sim._emit("trial_start", {uid = core.uid, cell = core.cell, seconds = data.trial_seconds,
+		name = data.trial_name, core_name = data.trial_core_name, boss_uid = boss.uid})
+
+
+func _end_trial(won: bool) -> void:
+	var core := trial_core
+	trial_core = null
+	trial_next = data.trial_every
+	_trial_hands.clear()
+	var cracked: Array[Vector2i] = []
+	if won:
+		trials_won += 1
+		stagger(data.trial_stagger, data.posture_amp)
+	else:
+		trials_lost += 1
+		heal_boss(boss.stat(StatModifier.Stat.MAX_HP) * data.trial_fail_heal)
+		for c in crystals:
+			if c.is_alive() and not c.sealed:
+				c.current_hp = maxf(c.current_hp - c.stat(StatModifier.Stat.MAX_HP) * data.trial_fail_crystal, 1.0)
+				cracked.append(c.cell)
+		if core != null and core.is_alive():
+			_trial_closing = true
+			sim._damage(core, core.current_hp * 10.0 + 1.0, boss, true, false, false)
+			_trial_closing = false
+	sim._emit("trial_end", {won = won, name = data.trial_name, core_name = data.trial_core_name,
+		cell = core.cell if core != null else Vector2i.ZERO, boss_uid = boss.uid,
+		cracked = cracked, stagger = data.trial_stagger, heal = data.trial_fail_heal,
+		crack = data.trial_fail_crystal})
+
+
+# --- Her summons' own tricks ----------------------------------------------------
+
+## uid -> the BossMinion kind it was summoned as, and the power it was called with.
+var _kind_of: Dictionary = {}
+var _power_of: Dictionary = {}
+## uids that have struck once (for first-strike roots), are burrowed, or regrew.
+var _struck_once: Dictionary = {}
+var _burrowed: Dictionary = {}
+var _regrown: Dictionary = {}
+## Summons waiting to grow back: {cell, left, kind, power}.
+var _regrowing: Array[Dictionary] = []
+var _mend_clock := 0.0
+
+
+func _shade_id() -> StringName:
+	return data.minion_id if data != null and data.minion_id != &"" else MINION_ID
+
+
+func on_minion_strike(u: UnitInstance, victim: UnitInstance, dmg: float) -> void:
+	## One of her summons has just landed an ordinary blow on `victim`.
+	var kind: BossMinion = _kind_of.get(u.uid, null)
+	if kind == null or victim == null:
+		return
+	if _burrowed.has(u.uid):
+		# Up out of the ground — and that first blow lands hard.
+		_burrowed.erase(u.uid)
+		u.stealth_left = 0.0
+		sim._emit("stealth", {uid = u.uid, on = false, duration = 0.0})
+		sim._emit("minion_ambush", {uid = u.uid, cell = u.cell, target_cell = victim.cell})
+		if victim.is_alive() and kind.ambush_mult > 1.0:
+			sim._damage(victim, dmg * (kind.ambush_mult - 1.0), u)
+	if kind.first_strike_stun > 0.0 and not _struck_once.has(u.uid) and victim.is_alive() \
+			and not victim.structure and not victim.boss:
+		var secs := kind.first_strike_stun * victim.hold_scale
+		victim.stun_left = maxf(victim.stun_left, secs)
+		victim.state = UnitInstance.State.IDLE
+		victim.state_timer = 0.0
+		sim._emit("stun", {uid = victim.uid, cell = victim.cell, seconds = secs})
+		sim._emit("minion_snare", {uid = u.uid, cell = victim.cell, seconds = secs})
+	_struck_once[u.uid] = true
+	if kind.spore_seconds > 0.0 and kind.spore_share > 0.0:
+		var cells: Array[Vector2i] = []
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				var c := victim.cell + Vector2i(dx, dy)
+				if sim.board.in_bounds(c) and not BoardModel.is_blocked(c):
+					cells.append(c)
+		_blazes.append({cells = cells, left = kind.spore_seconds, tick = 0.0, soul = false,
+			dps = u.stat(StatModifier.Stat.ATTACK_DAMAGE) * kind.spore_share})
+		sim._emit("minion_spores", {uid = u.uid, cells = cells, seconds = kind.spore_seconds,
+			color = kind.accent})
+
+
+func on_minion_struck(victim: UnitInstance, source: UnitInstance, amount: float) -> void:
+	## One of her summons has just been hit by `source` for `amount`.
+	var kind: BossMinion = _kind_of.get(victim.uid, null)
+	if kind == null or source == null or kind.thorns_share <= 0.0 or amount <= 0.0:
+		return
+	if source.team != player_team() or not source.is_alive() or source.structure:
+		return
+	if source.data.attack_type != UnitData.AttackType.MELEE \
+			or BoardModel.tile_distance(source.cell, victim.cell) > 1:
+		return
+	sim._damage(source, amount * kind.thorns_share, victim, true, false, false)
+
+
+func on_minion_fell(victim: UnitInstance) -> void:
+	## One of her summons (or the trial's key part) has just been cut down.
+	var kind: BossMinion = _kind_of.get(victim.uid, null)
+	if kind == null:
+		return
+	if kind.death_burst_mult > 0.0:
+		var dmg := victim.stat(StatModifier.Stat.ATTACK_DAMAGE) * kind.death_burst_mult
+		var cells: Array[Vector2i] = []
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				var c := victim.cell + Vector2i(dx, dy)
+				if sim.board.in_bounds(c):
+					cells.append(c)
+		sim._emit("minion_pop", {uid = victim.uid, cell = victim.cell, cells = cells,
+			color = kind.accent})
+		for v in sim.board.units_in_box(victim.cell, 1, player_team()):
+			if v.is_alive() and not v.structure and not v.sealed:
+				sim._damage(v, dmg, victim, true, false, false)
+	if kind.regrow_share > 0.0 and not _regrown.has(victim.uid) and boss.is_alive():
+		_regrowing.append({cell = victim.cell, left = kind.regrow_seconds, kind = kind,
+			power = float(_power_of.get(victim.uid, 1.0)) * kind.regrow_share})
+		sim._emit("minion_regrow", {uid = victim.uid, cell = victim.cell,
+			seconds = kind.regrow_seconds, color = kind.accent})
+
+
+func _tick_summon_tricks() -> void:
+	var i := _regrowing.size() - 1
+	while i >= 0:
+		var r: Dictionary = _regrowing[i]
+		r.left = float(r.left) - CombatSim.TICK
+		if float(r.left) <= 0.0:
+			_regrowing.remove_at(i)
+			if boss.is_alive():
+				var m := _spawn_minion(r.cell, float(r.power), r.kind)
+				if m != null:
+					_regrown[m.uid] = true
+		i -= 1
+	# Menders: twice a second, each tops up her other summons around it.
+	_mend_clock -= CombatSim.TICK
+	if _mend_clock > 0.0:
+		return
+	_mend_clock = 0.5
+	for u in sim._units:
+		var kind: BossMinion = _kind_of.get(u.uid, null)
+		if kind == null or kind.mend_allies <= 0.0 or not u.is_alive():
+			continue
+		for a in sim.board.units_in_box(u.cell, kind.mend_radius, boss_team()):
+			if a == u or a == boss or not a.is_alive() or a == trial_core:
+				continue
+			var top := a.stat(StatModifier.Stat.MAX_HP)
+			if a.current_hp < top:
+				var amt := minf(top * kind.mend_allies * 0.5, top - a.current_hp)
+				a.current_hp += amt
+				sim._emit("heal", {uid = a.uid, amount = amt, hp = a.current_hp, cell = a.cell})
 
 
 # --- Upgrades reach the field -------------------------------------------------

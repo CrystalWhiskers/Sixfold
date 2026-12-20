@@ -54,6 +54,17 @@ static func act(b: Barracks, policy: String) -> void:
 		b.upgrade_type(cheapest.id)
 
 
+static func drop_for_trial(b: Barracks, bf: BossFight, policy: String) -> void:
+	## During her Heart Trial a decent player drops every unit that is ready, right
+	## next to the key part.
+	if policy != "decent" or not bf.trial_active():
+		return
+	for s in Barracks.SECTIONS:
+		for i in (b.sections[s] as Array).size():
+			if b.drop_ready(s, i) and bf.drop_unit(b.at(s, i), bf.trial_core.cell) != null:
+				b.start_drop_cooldown(s, i)
+
+
 static func fight(seed_value: int, boss: BossData, policy: String) -> Dictionary:
 	BoardModel.use_map(BossFight.make_map(boss.arena))
 	var board := BoardModel.new()
@@ -72,6 +83,7 @@ static func fight(seed_value: int, boss: BossData, policy: String) -> Dictionary
 		sim.step_until(sim.elapsed + 1.0)
 		barracks.tick(sim.elapsed - before)
 		act(barracks, policy)
+		drop_for_trial(barracks, bf, policy)
 		peak = maxi(peak, bf.living_army())
 		if OS.has_environment("BOSS_TRACE") and int(sim.elapsed) % 30 == 0:
 			print("    t=%.0f finished=%s" % [sim.elapsed, sim.is_finished()])
@@ -85,6 +97,8 @@ static func fight(seed_value: int, boss: BossData, policy: String) -> Dictionary
 						notes.append("%s crystal@%.0f" % [BossFight.ZONE_NAMES[i], e.t])
 			"boss_phase":
 				notes.append("%s@%.0f" % [e.name, e.t])
+			"trial_end":
+				notes.append("trial %s@%.0f" % ["won" if bool(e.won) else "LOST", e.t])
 	var down := 0
 	for i in 3:
 		if not bf.crystals[i].is_alive():

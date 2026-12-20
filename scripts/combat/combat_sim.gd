@@ -1207,6 +1207,8 @@ func _begin_attack(u: UnitInstance) -> void:
 	})
 
 	_damage(victim, dmg, u)
+	if boss_fight != null and u.team == boss_fight.boss_team() and not u.boss:
+		boss_fight.on_minion_strike(u, victim, dmg)
 
 	var struck := {victim.uid: true}
 	# pierce_now() rather than the data field, because a Martyr inside its window cuts
@@ -4080,6 +4082,9 @@ func _damage(victim: UnitInstance, amount: float, source: UnitInstance,
 	if boss_fight != null and victim.structure and not boss_fight.may_hurt_crystal(victim, source):
 		# Boss defence: only the boss's own blow on the crystal she is after hurts it.
 		return
+	if boss_fight != null and not boss_fight.may_hurt_minion(victim, source):
+		# Boss defence: her Heart Trial's key part, warded against all but dropped units.
+		return
 	if victim.is_invulnerable():
 		_emit("blocked", {uid = victim.uid, cell = victim.cell})
 		return
@@ -4121,6 +4126,8 @@ func _damage(victim: UnitInstance, amount: float, source: UnitInstance,
 	var landed := victim.take_damage(total)
 	_harden(victim)
 	_drain_life(source, victim, total, landed)
+	if boss_fight != null and source != null and victim.team == boss_fight.boss_team() and not victim.boss:
+		boss_fight.on_minion_struck(victim, source, total)
 	# take_damage() returns the part that reached HEALTH, so the difference is
 	# exactly what the shield ate. Worked out here rather than in the view, which
 	# only ever sees the shield value that is left and could not tell a hit that
@@ -4196,6 +4203,8 @@ func _bury(victim: UnitInstance, killer_uid: int, frozen: bool,
 	if victim.structure:
 		# A crystal is not a body: nothing raises it and nobody grieves for it.
 		return
+	if boss_fight != null and victim.team == boss_fight.boss_team() and not victim.boss:
+		boss_fight.on_minion_fell(victim)
 	if boss_fight != null:
 		# Boss defence: what she kills herself makes her a little stronger.
 		boss_fight.on_army_fell(victim, killer_uid)

@@ -304,6 +304,12 @@ func _on_fight() -> void:
 	_counter.text = counter_text()
 
 
+## The Heart Trial as the player sees it: when it ends (on the watched clock), and
+## what the key part is called. -1 when none is running.
+var _trial_until := -1.0
+var _trial_core := ""
+
+
 func _process(delta: float) -> void:
 	_follow_song()
 	if _boss_stats != null and fight != null and fight.boss != null:
@@ -331,6 +337,9 @@ func _process(delta: float) -> void:
 		left, _waves, _phase_name,
 		("  ·  next: %s" % _next_move) if not _next_move.is_empty() else "",
 		("  ·  ♪ %s" % _track) if not _track.is_empty() else ""]
+	if _trial_until > _player.clock():
+		_clock_line.text = "%s TRIAL — drop units to break it: %ds left" % [_trial_core.to_upper(),
+			ceili(_trial_until - _player.clock())]
 	if _stance_need > 0.0:
 		# The stance meter: how close the army is to breaking her charge.
 		_clock_line.text = "STANCE — break it: %d / %d damage" % [
@@ -429,6 +438,16 @@ func _on_event(e: Dictionary) -> void:
 			if bool(e.get("edge", false)):
 				return  # her steady trickle at the edge is not news every time
 			_status.text = ("%s calls a swarm of thralls!" if bool(e.get("swarm", false)) else ("%s's Stalkers close in on your ranged units from the edge!" if bool(e.get("flank", false)) else "%s calls her shades — stay out of the circles!")) % boss_data.display_name
+		"trial_start":
+			_trial_until = float(e.t) + float(e.seconds)
+			_trial_core = String(e.core_name)
+			_status.text = "%s! She plants her %s and wards it — only units you DROP from the Barracks now can hurt it. Every drop is ready: drag units onto the field!" % [String(e.name), _trial_core]
+		"trial_end":
+			_trial_until = -1.0
+			if bool(e.won):
+				_status.text = "The %s is broken — %s reels for %ds, taking extra damage!" % [String(e.core_name), boss_data.display_name, roundi(float(e.stagger))]
+			else:
+				_status.text = "The %s ripens: %s heals %d%% and every crystal cracks (−%d%%)." % [String(e.core_name), boss_data.display_name, roundi(float(e.heal) * 100.0), roundi(float(e.crack) * 100.0)]
 		"petal_bloom":
 			_tint_petal(int(e.index), "bloomed")
 			_status.text = "%s blooms: %s. Destroy its bud on the field to wither it!" % [
@@ -457,8 +476,9 @@ func _on_event(e: Dictionary) -> void:
 				roundi(float(e.speed) * 100.0), roundi(float(e.minions) * 100.0)]
 		"boss_ward":
 			if int(e.shades) > 0:
-				_status.text = "%d shade%s shield %s: she takes %d%% less damage. Kill them!" % [
-					int(e.shades), "" if int(e.shades) == 1 else "s", boss_data.display_name,
+				_status.text = "%d %s%s shield %s: she takes %d%% less damage. Kill them!" % [
+					int(e.shades), ("sprout" if boss_data.minion_id == &"sprout" else "shade"),
+					"" if int(e.shades) == 1 else "s", boss_data.display_name,
 					roundi(float(e.cut) * 100.0)]
 		"boss_windup":
 			_status.text = "%s is charging %s!" % [boss_data.display_name, String(e.name)]
@@ -789,6 +809,9 @@ func drop_onto_field(section: int, slot: int, global_pos: Vector2) -> bool:
 	Audio.play_recruit()
 	_status.text = "%s dropped onto the field — ready again in %ds." % [d.display_name,
 		ceili(barracks.drop_cooldown_for(d))]
+	if fight.is_trial_hand(u) and fight.trial_core != null:
+		_status.text = "%s dropped — it goes straight for the %s!" % [d.display_name,
+			fight.data.trial_core_name]
 	_panel.refresh()
 	return true
 

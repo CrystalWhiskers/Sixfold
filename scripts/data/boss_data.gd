@@ -145,6 +145,29 @@ extends Resource
 ## dropped again.
 @export var drop_cooldown_base: float = 0.0
 @export var drop_cooldown_per_tier: float = 0.0
+## Her Heart Trial (the drop minigame): every so often she plants a key part of
+## herself on the field (`trial_core_name`) and wards it — nothing already on the
+## field can hurt it. Only units DROPPED from the Barracks while the trial runs can
+## break it, and every drop cooldown is reset when it starts. Break it within
+## `trial_seconds` and she staggers for `trial_stagger` seconds; fail, and she heals
+## `trial_fail_heal` of her health and every standing crystal loses
+## `trial_fail_crystal` of its own. "" for no trial.
+@export var trial_name: String = ""
+@export var trial_core_name: String = "Heart"
+@export var trial_first: float = 150.0
+@export var trial_every: float = 180.0
+@export var trial_seconds: float = 25.0
+## The key part's health, before it scales with the fight like her summons.
+@export var trial_core_hp: float = 3000.0
+@export var trial_stagger: float = 6.0
+@export var trial_fail_heal: float = 0.05
+@export var trial_fail_crystal: float = 0.15
+## The id her ordinary summons (the ones her ward counts) are given; "" for the
+## Crimson Shade.
+@export var minion_id: StringName = &""
+## The kind her ordinary summons are (stats, look and trick); null for the plain
+## `minion_*` figures above.
+@export var minion_kind: BossMinion = null
 ## Petals (the Hollow Bloom): passive powers she grows during the fight, each with a
 ## bud on the field the army can destroy to wither it. Empty for a boss without them.
 @export var petals: Array[BossPetal] = []

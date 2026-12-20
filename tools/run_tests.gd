@@ -219,6 +219,7 @@ func _initialize() -> void:
 	_test_grappler()
 	_test_attack_range_preview()
 	_test_hollow_bloom()
+	_test_heart_trial()
 	_test_fast_pathfinder_matches()
 	_test_mirror_matchup_is_fair()
 
@@ -15570,6 +15571,132 @@ func _mix(s: AudioStream, at: float, n: int) -> PackedVector2Array:
 
 func _audio_script() -> GDScript:
 	return load("res://autoload/audio.gd") as GDScript
+
+
+func _test_heart_trial() -> void:
+	_section("The Heart Trial (drop minigame) and the garden's summons")
+	var bloom := load("res://data/boss/hollow_bloom.tres") as BossData
+	var arb := load("res://data/boss/arbiter.tres") as BossData
+	# Her garden summons: their own ids (own drawings), and a trick each.
+	var kinds := {}
+	var pools: Array = []
+	pools.append_array(bloom.summon_pool)
+	pools.append(bloom.swarm_kind)
+	pools.append(bloom.flank_kind)
+	for k in pools:
+		if k != null:
+			kinds[k.id] = k
+	var want := [&"sprout", &"stalk_hunter", &"bramble_brute", &"thornspitter", &"seedling",
+		&"creeper", &"spore_caster"]
+	_check("the Bloom's summons are her own plants, not the Arbiter's (own ids and drawings)",
+		want.all(func(id): return kinds.has(id) and UnitView.GARDEN_DRAWS.has(id))
+		and bloom.minion_id == &"sprout" and bloom.minion_kind != null, str(kinds.keys()))
+	var tricks: bool = kinds.has(&"sprout") and kinds[&"sprout"].death_burst_mult > 0.0 \
+		and kinds[&"stalk_hunter"].first_strike_stun > 0.0 and not kinds[&"stalk_hunter"].soul_taker \
+		and kinds[&"bramble_brute"].thorns_share > 0.0 and kinds[&"thornspitter"].pierce_targets > 1 \
+		and kinds[&"seedling"].regrow_share > 0.0 and kinds[&"creeper"].burrow_seconds > 0.0 \
+		and kinds[&"spore_caster"].spore_seconds > 0.0
+	_check("and each has a trick of its own (pop, root, thorns, pierce, regrow, burrow, spores)", tricks)
+	_check("the Arbiter's summons are unchanged", arb.summon_pool.any(func(k): return k.id == &"crimson_shade")
+		and arb.trial_name.is_empty())
+	_check("the Bloom has a Heart Trial", not bloom.trial_name.is_empty() and bloom.trial_seconds > 0.0)
+
+	var s := _boss_board([["warden", "archer"], ["warden"], ["archer"]], bloom.duplicate(true))
+	var bf: BossFight = s.bf
+	var sim: CombatSim = s.sim
+	var barracks: Barracks = s.barracks
+	barracks.start_drop_cooldown(0, 0)
+	bf.trial_next = 0.0
+	bf._tick_trial()
+	sim._absorb_new_units()
+	var core := bf.trial_core
+	_check("the trial starts: her key part is planted, and every drop is ready again",
+		core != null and core.is_alive() and core.data.id == BossFight.TRIAL_CORE_ID
+		and barracks.drop_ready(0, 0) and not _kind_events(sim, "trial_start").is_empty())
+	var fielded: UnitInstance = null
+	for u in sim._units:
+		if u.team == bf.player_team() and u.is_alive() and not u.structure:
+			fielded = u
+	var hp0 := core.current_hp if core != null else 0.0
+	if fielded != null and core != null:
+		sim._damage(core, 500.0, fielded)
+	_check("a unit already on the field cannot hurt it", fielded != null and core != null
+		and is_equal_approx(core.current_hp, hp0))
+	var hand := bf.drop_unit(barracks.at(0, 0), core.cell if core != null else Vector2i(8, 8))
+	sim._absorb_new_units()
+	_check("a unit dropped now is one of the trial's hands, and goes for the key part",
+		hand != null and bf.is_trial_hand(hand) and bf.player_target(hand) == core)
+	if hand != null and core != null:
+		sim._damage(core, 500.0, hand)
+	_check("and it can hurt it", core != null and core.current_hp < hp0)
+	var stuns0 := bf.staggers
+	if hand != null and core != null:
+		sim._damage(core, 1.0e7, hand)
+	bf._tick_trial()
+	_check("break it and the trial is won: she staggers", bf.trials_won == 1 and bf.staggers == stuns0 + 1
+		and bf.trial_core == null and bf.boss.stun_left > 0.0)
+	_check("a unit dropped outside a trial is not a hand", not bf.is_trial_hand(
+		bf.drop_unit(barracks.at(1, 0), Vector2i(8, 20))))
+	# A second trial, left to run out.
+	bf.boss.stun_left = 0.0
+	bf.stagger_left = 0.0
+	bf.trial_next = 0.0
+	bf._tick_trial()
+	var cr: UnitInstance = bf.crystals[0]
+	var crystal0 := cr.current_hp
+	var boss_hp := bf.boss.stat(StatModifier.Stat.MAX_HP) * 0.5
+	bf.boss.current_hp = boss_hp
+	bf.trial_left = 0.01
+	bf._tick_trial()
+	_check("let the clock run out and it ripens: she heals and the crystals crack",
+		bf.trials_lost == 1 and bf.trial_core == null and bf.boss.current_hp > boss_hp
+		and cr.current_hp < crystal0, "boss %.0f -> %.0f, crystal %.0f -> %.0f" % [boss_hp,
+		bf.boss.current_hp, crystal0, cr.current_hp])
+
+	# The tricks themselves.
+	var near := Vector2i(8, 20)
+	var army: UnitInstance = null
+	for u in sim._units:
+		if u.team == bf.player_team() and u.is_alive() and not u.structure:
+			army = u
+	var sprout := bf._spawn_minion(near, 1.0, kinds[&"sprout"])
+	sim._absorb_new_units()
+	var pops := _kind_events(sim, "minion_pop").size()
+	if sprout != null and army != null:
+		sim._damage(sprout, 1.0e7, army)
+	_check("a Sprout pops when cut down", _kind_events(sim, "minion_pop").size() == pops + 1)
+	var seed := bf._spawn_minion(near, 1.0, kinds[&"seedling"])
+	sim._absorb_new_units()
+	if seed != null and army != null:
+		sim._damage(seed, 1.0e7, army)
+	var regrows := bf._regrowing.size()
+	for i in int(4.0 / CombatSim.TICK):
+		bf._tick_summon_tricks()
+	sim._absorb_new_units()
+	var regrown := 0
+	for u in sim._units:
+		if u.is_alive() and u.data.id == &"seedling":
+			regrown += 1
+	_check("a Seedling grows back once", regrows == 1 and regrown >= 1 and bf._regrowing.is_empty())
+	for u in sim._units:
+		if u.team == bf.player_team() and u.is_alive() and not u.structure:
+			army = u
+	var creeper := bf._spawn_minion(Vector2i(2, 8), 1.0, kinds[&"creeper"])
+	_check("a Creeper arrives burrowed (unseen)", creeper != null and creeper.is_hidden())
+	if creeper != null and army != null:
+		var h0 := army.current_hp + army.shield
+		bf.on_minion_strike(creeper, army, 100.0)
+		_check("and comes up when it strikes, with a heavy first blow", not creeper.is_hidden()
+			and army.current_hp + army.shield < h0, "%s %.0f -> %.0f" % [army.data.id, h0, army.current_hp + army.shield])
+	var hunter := bf._spawn_minion(Vector2i(14, 8), 1.0, kinds[&"stalk_hunter"])
+	if hunter != null and army != null:
+		army.stun_left = 0.0
+		bf.on_minion_strike(hunter, army, 1.0)
+		var rooted := army.stun_left > 0.0
+		army.stun_left = 0.0
+		bf.on_minion_strike(hunter, army, 1.0)
+		_check("a Stalk Hunter's first lash roots its prey (only the first)", rooted and army.stun_left == 0.0)
+	BoardModel.reset_map()
 
 
 func _test_hollow_bloom() -> void:

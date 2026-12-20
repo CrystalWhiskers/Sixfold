@@ -230,6 +230,62 @@ func _apply(e: Dictionary) -> void:
 				circles.append(c)
 			_view.flash_cells(circles, Color(0.70, 0.30, 0.85, 0.55),
 				float(e.get("seconds", 1.0)) / maxf(speed, 0.01))
+		"trial_start":
+			# Her Heart Trial: the key part rises, ringed in red, and the call to drop.
+			_view.effects().ring(_view.cell_to_pos(e.cell), _view.tile_size * 0.3,
+				_view.tile_size * 3.0, Color(1.0, 0.25, 0.30), _fx_life(0.9))
+			var around: Array[Vector2i] = []
+			for dy in range(-1, 2):
+				for dx in range(-1, 2):
+					around.append(Vector2i(e.cell) + Vector2i(dx, dy))
+			_view.flash_cells(around, Color(1.0, 0.25, 0.30, 0.45), _fx_life(1.2))
+			_view.spawn_label(_view.cell_to_pos(e.cell),
+				"%s — DROP UNITS TO BREAK IT!" % String(e.core_name).to_upper(), Color(1.0, 0.45, 0.45))
+			Audio.play_boss_charge()
+		"trial_end":
+			if bool(e.won):
+				_view.effects().ring(_view.cell_to_pos(e.cell), _view.tile_size * 0.2,
+					_view.tile_size * 3.5, Color(1.0, 0.95, 0.55), _fx_life(0.8))
+				_view.spawn_label(_view.cell_to_pos(e.cell), "%s BROKEN!" % String(e.core_name).to_upper(),
+					Color(1.0, 0.92, 0.45))
+			else:
+				var cracked: Array[Vector2i] = []
+				for c in e.get("cracked", []):
+					cracked.append(c)
+				_view.flash_cells(cracked, Color(1.0, 0.15, 0.20, 0.8), _fx_life(0.8))
+				for c in cracked:
+					_view.spawn_label(_view.cell_to_pos(c), "CRACKED", Color(1.0, 0.4, 0.4))
+				_view.spawn_label(_view.cell_to_pos(e.cell), "%s RIPENS" % String(e.core_name).to_upper(),
+					Color(1.0, 0.35, 0.35))
+				Audio.play_boss_slam()
+		"minion_spores":
+			var haze: Array[Vector2i] = []
+			for c in e.get("cells", []):
+				haze.append(c)
+			var col: Color = e.get("color", Color(0.8, 0.6, 1.0))
+			col.a = 0.35
+			_view.flash_cells(haze, col, float(e.get("seconds", 4.0)) / maxf(speed, 0.01))
+		"minion_pop":
+			var pop: Array[Vector2i] = []
+			for c in e.get("cells", []):
+				pop.append(c)
+			var pc: Color = e.get("color", Color(0.6, 0.9, 0.4))
+			pc.a = 0.6
+			_view.flash_cells(pop, pc, _fx_life(0.4))
+			_view.effects().ring(_view.cell_to_pos(e.cell), _view.tile_size * 0.2,
+				_view.tile_size * 1.6, Color(0.95, 0.95, 0.45), _fx_life(0.45))
+			_view.spawn_label(_view.cell_to_pos(e.cell), "POP!", Color(0.95, 0.95, 0.5))
+		"minion_snare":
+			_view.spawn_label(_view.cell_to_pos(e.cell), "ROOTED", Color(0.55, 0.9, 0.4))
+		"minion_ambush":
+			_view.effects().ring(_view.cell_to_pos(e.cell), _view.tile_size * 0.2,
+				_view.tile_size * 1.4, Color(0.65, 0.40, 0.85), _fx_life(0.45))
+			_view.spawn_label(_view.cell_to_pos(e.cell), "AMBUSH!", Color(0.80, 0.60, 1.0))
+		"minion_regrow":
+			_view.spawn_label(_view.cell_to_pos(e.cell), "REGROWING…", Color(0.6, 0.9, 0.4))
+			var spot: Array[Vector2i] = [Vector2i(e.cell)]
+			_view.flash_cells(spot, Color(0.45, 0.80, 0.35, 0.45),
+				float(e.get("seconds", 3.0)) / maxf(speed, 0.01))
 		"shade_burst":
 			# A shade tearing out of its circle: the blast round it, a dark ring, and
 			# its own sound.

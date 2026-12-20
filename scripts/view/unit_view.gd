@@ -182,6 +182,168 @@ func _draw_stalker(body: Rect2, alpha: float) -> void:
 		draw_line(a.lerp(b, 0.3), b, Color(0.85, 0.75, 1.0, alpha), maxf(s * 0.09, 1.5))
 
 
+# --- The Hollow Bloom's garden summons: each drawn as the plant it is ---------
+
+const GARDEN_DRAWS := {
+	&"sprout": "_draw_sprout", &"stalk_hunter": "_draw_stalk_hunter",
+	&"bramble_brute": "_draw_bramble_brute", &"thornspitter": "_draw_thornspitter",
+	&"sap_pod": "_draw_sap_pod", &"seedling": "_draw_seedling",
+	&"creeper": "_draw_creeper", &"spore_caster": "_draw_spore_caster",
+	&"heart_core": "_draw_heart_core",
+}
+
+
+func _leaf(at: Vector2, dir: Vector2, length: float, width: float, col: Color) -> void:
+	## A pointed leaf from `at` along `dir`.
+	var d := dir.normalized()
+	var side := Vector2(-d.y, d.x)
+	var tip := at + d * length
+	var mid := at + d * length * 0.5
+	draw_colored_polygon(PackedVector2Array([at, mid + side * width, tip, mid - side * width]), col)
+	draw_line(at, tip, col.darkened(0.35), maxf(width * 0.18, 1.0))
+
+
+func _garden_ground(c: Vector2, s: float, alpha: float) -> void:
+	draw_circle(c, s * 0.86, Color(0.07, 0.10, 0.05, 0.9 * alpha))
+
+
+func _draw_sprout(body: Rect2, alpha: float) -> void:
+	## Sprout: a fat green shoot with two leaves and a swollen seed-head — it pops.
+	var c := body.get_center()
+	var s := body.size.x * 0.5 * 0.9
+	_garden_ground(c, s, alpha)
+	var stem := Color(0.40, 0.75, 0.35, alpha)
+	draw_line(c + Vector2(0, 0.65) * s, c + Vector2(0, -0.15) * s, stem, maxf(s * 0.14, 1.5))
+	_leaf(c + Vector2(0, 0.3) * s, Vector2(-1, -0.6), s * 0.55, s * 0.18, stem)
+	_leaf(c + Vector2(0, 0.2) * s, Vector2(1, -0.7), s * 0.55, s * 0.18, stem)
+	var pulse := 0.5 + 0.5 * sin((Time.get_ticks_msec() * 0.001) * 6.0)
+	draw_circle(c + Vector2(0, -0.35) * s, s * (0.3 + 0.04 * pulse), Color(0.85, 0.90, 0.40, alpha))
+	draw_circle(c + Vector2(-0.08, -0.42) * s, s * 0.08, Color(1, 1, 0.8, 0.8 * alpha))
+
+
+func _draw_stalk_hunter(body: Rect2, alpha: float) -> void:
+	## Stalk Hunter: a tall stalk with a whip of vine curling off it — it lashes and roots.
+	var c := body.get_center()
+	var s := body.size.x * 0.5 * 0.9
+	_garden_ground(c, s, alpha)
+	var stalk := Color(0.25, 0.55, 0.25, alpha)
+	draw_line(c + Vector2(-0.1, 0.7) * s, c + Vector2(0.05, -0.65) * s, stalk, maxf(s * 0.16, 1.5))
+	var pts := PackedVector2Array()
+	for i in 9:
+		var t := float(i) / 8.0
+		pts.append(c + Vector2(0.05 + 0.6 * t, -0.5 + 0.3 * sin(t * PI * 1.6 + (Time.get_ticks_msec() * 0.001) * 3.0)) * s)
+	draw_polyline(pts, Color(0.55, 0.85, 0.35, alpha), maxf(s * 0.09, 1.2), true)
+	draw_circle(c + Vector2(0.05, -0.7) * s, s * 0.16, Color(0.85, 0.25, 0.25, alpha))
+	draw_circle(c + Vector2(0.05, -0.7) * s, s * 0.06, Color(1, 0.9, 0.5, alpha))
+
+
+func _draw_bramble_brute(body: Rect2, alpha: float) -> void:
+	## Bramble Brute: a hulking ball of brambles bristling with thorns — hit it, bleed.
+	var c := body.get_center()
+	var s := body.size.x * 0.5 * 0.9
+	draw_circle(c, s * 0.62, Color(0.30, 0.20, 0.10, 0.95 * alpha))
+	for i in 10:
+		var a := TAU * float(i) / 10.0 + 0.2
+		var d := Vector2(cos(a), sin(a))
+		var side := Vector2(-d.y, d.x)
+		draw_colored_polygon(PackedVector2Array([c + d * s * 0.55 + side * s * 0.1,
+			c + d * s * 0.95, c + d * s * 0.55 - side * s * 0.1]), Color(0.80, 0.70, 0.45, alpha))
+	for i in 3:
+		var a := TAU * float(i) / 3.0
+		draw_arc(c, s * (0.25 + 0.1 * i), a, a + 2.2, 8, Color(0.45, 0.55, 0.22, alpha), maxf(s * 0.07, 1.0))
+	for side in [-1.0, 1.0]:
+		draw_circle(c + Vector2(0.2 * side, -0.05) * s, s * 0.08, Color(1.0, 0.55, 0.2, alpha))
+
+
+func _draw_thornspitter(body: Rect2, alpha: float) -> void:
+	## Thornspitter: a pitcher-mouthed bulb with a row of thorns flying out — they go through.
+	var c := body.get_center()
+	var s := body.size.x * 0.5 * 0.9
+	_garden_ground(c, s, alpha)
+	draw_circle(c + Vector2(-0.15, 0.15) * s, s * 0.42, Color(0.50, 0.70, 0.25, alpha))
+	draw_circle(c + Vector2(0.15, -0.05) * s, s * 0.17, Color(0.15, 0.10, 0.05, alpha))
+	for i in 3:
+		var at := c + Vector2(0.3 + 0.22 * i, -0.15 - 0.12 * i) * s
+		draw_colored_polygon(PackedVector2Array([at, at + Vector2(0.2, -0.04) * s,
+			at + Vector2(0.03, 0.08) * s]), Color(0.92, 0.90, 0.60, alpha))
+
+
+func _draw_sap_pod(body: Rect2, alpha: float) -> void:
+	## Sap Pod: a golden seed pod dripping sap, a soft ring round it — it mends her summons.
+	var c := body.get_center()
+	var s := body.size.x * 0.5 * 0.9
+	var pulse := 0.5 + 0.5 * sin((Time.get_ticks_msec() * 0.001) * 2.5)
+	draw_arc(c, s * (0.78 + 0.08 * pulse), 0.0, TAU, 24, Color(1.0, 0.85, 0.35, (0.3 + 0.3 * pulse) * alpha), maxf(s * 0.06, 1.0))
+	var pod := PackedVector2Array()
+	for i in 16:
+		var a := TAU * float(i) / 16.0
+		pod.append(c + Vector2(cos(a) * 0.42, sin(a) * 0.6) * s)
+	draw_colored_polygon(pod, Color(0.80, 0.58, 0.18, alpha))
+	draw_line(c + Vector2(0, -0.55) * s, c + Vector2(0, 0.55) * s, Color(0.55, 0.35, 0.08, alpha), maxf(s * 0.06, 1.0))
+	draw_circle(c + Vector2(0.15, 0.72) * s, s * 0.09, Color(1.0, 0.80, 0.30, alpha))
+	draw_line(c + Vector2(0, -0.6) * s, c + Vector2(0.1, -0.8) * s, Color(0.35, 0.55, 0.20, alpha), maxf(s * 0.08, 1.0))
+
+
+func _draw_seedling(body: Rect2, alpha: float) -> void:
+	## Seedling: a tiny two-leaf shoot from a seed — cut it and it grows back.
+	var c := body.get_center() + Vector2(0, body.size.y * 0.08)
+	var s := body.size.x * 0.5 * 0.7
+	draw_circle(c + Vector2(0, 0.4) * s, s * 0.35, Color(0.50, 0.32, 0.15, alpha))
+	var leaf := Color(0.55, 0.85, 0.35, alpha)
+	draw_line(c + Vector2(0, 0.3) * s, c + Vector2(0, -0.3) * s, leaf, maxf(s * 0.12, 1.2))
+	_leaf(c + Vector2(0, -0.3) * s, Vector2(-1, -0.5), s * 0.6, s * 0.22, leaf)
+	_leaf(c + Vector2(0, -0.3) * s, Vector2(1, -0.5), s * 0.6, s * 0.22, leaf)
+
+
+func _draw_creeper(body: Rect2, alpha: float) -> void:
+	## Creeper: purple vines coiled round a mound of earth with a watching eye — it burrows.
+	var c := body.get_center()
+	var s := body.size.x * 0.5 * 0.9
+	draw_colored_polygon(PackedVector2Array([c + Vector2(-0.8, 0.6) * s, c + Vector2(-0.4, -0.1) * s,
+		c + Vector2(0.4, -0.1) * s, c + Vector2(0.8, 0.6) * s]), Color(0.28, 0.20, 0.12, 0.95 * alpha))
+	var vine := Color(0.55, 0.38, 0.70, alpha)
+	for side in [-1.0, 1.0]:
+		var pts := PackedVector2Array()
+		for i in 8:
+			var t := float(i) / 7.0
+			pts.append(c + Vector2(side * (0.6 - 0.6 * t) + 0.15 * sin(t * 9.0), 0.5 - 1.1 * t) * s)
+		draw_polyline(pts, vine, maxf(s * 0.1, 1.2), true)
+	draw_circle(c + Vector2(0, -0.25) * s, s * 0.18, Color(0.95, 0.90, 0.55, alpha))
+	draw_circle(c + Vector2(0, -0.25) * s, s * 0.08, Color(0.25, 0.05, 0.30, alpha))
+
+
+func _draw_spore_caster(body: Rect2, alpha: float) -> void:
+	## Spore Caster: a lilac mushroom cap shedding a haze of spores.
+	var c := body.get_center()
+	var s := body.size.x * 0.5 * 0.9
+	_garden_ground(c, s, alpha)
+	draw_rect(Rect2(c + Vector2(-0.14, -0.05) * s, Vector2(0.28, 0.7) * s), Color(0.92, 0.88, 0.80, alpha), true)
+	var cap := PackedVector2Array()
+	for i in 13:
+		var a := PI + PI * float(i) / 12.0
+		cap.append(c + Vector2(cos(a) * 0.7, sin(a) * 0.55 - 0.05) * s)
+	draw_colored_polygon(cap, Color(0.70, 0.45, 0.85, alpha))
+	for p in [Vector2(-0.35, -0.3), Vector2(0.1, -0.45), Vector2(0.4, -0.25)]:
+		draw_circle(c + p * s, s * 0.07, Color(0.95, 0.85, 1.0, alpha))
+	for i in 4:
+		var t := fmod((Time.get_ticks_msec() * 0.001) * 0.6 + float(i) * 0.25, 1.0)
+		draw_circle(c + Vector2(-0.6 + 0.4 * i, -0.6 - 0.4 * t) * s, s * 0.06,
+			Color(0.85, 0.70, 1.0, (1.0 - t) * 0.8 * alpha))
+
+
+func _draw_heart_core(body: Rect2, alpha: float) -> void:
+	## Her Heartseed, the Heart Trial's key part: a red seed in a cage of roots, beating.
+	var c := body.get_center()
+	var s := body.size.x * 0.5
+	var beat := pow(0.5 + 0.5 * sin((Time.get_ticks_msec() * 0.001) * 7.0), 3.0)
+	draw_circle(c, s * (0.95 + 0.1 * beat), Color(1.0, 0.25, 0.25, (0.25 + 0.3 * beat) * alpha))
+	for i in 6:
+		var a := TAU * float(i) / 6.0 + PI / 6.0
+		draw_arc(c, s * 0.78, a, a + 0.6, 6, Color(0.40, 0.25, 0.12, alpha), maxf(s * 0.12, 1.5))
+	draw_circle(c, s * (0.5 + 0.05 * beat), Color(0.80, 0.08, 0.12, alpha))
+	draw_circle(c + Vector2(-0.15, -0.15) * s, s * 0.14, Color(1.0, 0.70, 0.65, 0.8 * alpha))
+
+
 func _draw_thrall(body: Rect2, alpha: float) -> void:
 	## Crimson Thrall, her fodder: a small horned head, two pinprick eyes — one of many.
 	var c := body.get_center() + Vector2(0, body.size.y * 0.05)
@@ -497,7 +659,7 @@ func _process(delta: float) -> void:
 	if unit != null and unit.sealed:
 		# The Central Crystal's seal turns.
 		queue_redraw()
-	if unit != null and unit.data != null and (unit.data.id == SHADE_ID or unit.data.id == CHALICE_ID
+	if unit != null and unit.data != null and (unit.data.id == SHADE_ID or unit.data.id == CHALICE_ID or GARDEN_DRAWS.has(unit.data.id)
 			or (unit.boss and boss_phase >= 2) or (unit.isolated and unit.data.alone_hp_damage > 0.0)):
 		# Its eyes burn.
 		queue_redraw()
@@ -1052,6 +1214,10 @@ func _draw() -> void:
 	elif unit.data.id == EMBER_ID:
 		_draw_ember(body, alpha)
 		_draw_summon_tier(body, alpha)
+	elif GARDEN_DRAWS.has(unit.data.id):
+		call(GARDEN_DRAWS[unit.data.id], body, alpha)
+		if unit.data.id != &"heart_core":
+			_draw_summon_tier(body, alpha)
 	elif String(unit.data.id).begins_with("bud_"):
 		_draw_bud(body, alpha)
 	else:
