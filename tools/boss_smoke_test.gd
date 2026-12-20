@@ -38,15 +38,15 @@ func _ready() -> void:
 		and scn._view.board_size().y <= scn.BOARD_AREA.size.y,
 		"%s in %s" % [scn._view.board_size(), scn.BOARD_AREA.size])
 	var ring: bool = scn.fight.is_ring()
-	var structures := 1 if ring else 4
+	var structures := 0 if ring else 4
 	_check("the crystals (four, or the ring's one Heart Crystal) and the boss are on the board, and nobody else yet",
 		scn.fight.crystals.size() == 4
 		and scn.fight.boss.cell == (BossFight.RING_BOSS_CELL if ring else BossFight.BOSS_CELL)
 		and board.units_of(BoardModel.TEAM_B).size() == structures,
 		"%d on the field" % board.units_of(BoardModel.TEAM_B).size())
-	_check("every crystal and the boss has a view",
+	_check("the boss has a view, and so does the crystal (the ring has none on the field)",
 		scn._view.view_for(scn.fight.boss.uid) != null
-		and scn._view.view_for(scn.fight.crystals[3].uid) != null)
+		and (ring or scn._view.view_for(scn.fight.crystals[3].uid) != null))
 	_check("the HUD names the boss before the fight",
 		scn._title.text.contains(scn.boss_data.display_name), scn._title.text)
 	var b: Barracks = scn.barracks
@@ -163,6 +163,9 @@ func _ready() -> void:
 		if not scn._next_move.is_empty():
 			saw_mark = true
 		if frames == 400:
+			if bloom_song:
+				_check("the HUD counts all five loops of the Heart Crystal (off the field, still counted)",
+					scn._crystal_text().contains("5 of 5"), scn._crystal_text())
 			_check("the simulation stays only a moment ahead of the screen",
 				scn.sim.elapsed <= scn._player.clock() + scn.LEAD + 0.25 and not scn.sim.is_finished(),
 				"sim %.1f, screen %.1f" % [scn.sim.elapsed, scn._player.clock()])

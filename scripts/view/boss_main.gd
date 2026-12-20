@@ -287,7 +287,7 @@ func _refresh_prep_hud() -> void:
 		boss_data.lane_crystal_hp, boss_data.central_crystal_hp]
 	_clock_line.text = "Every %.0fs each Barracks section sends a fresh copy of itself to its crystal." % boss_data.wave_seconds
 	if boss_data.layout == &"ring":
-		_crystal_line.text = "One Heart Crystal, %.0f health, in the middle — and she is right beside it." % boss_data.central_crystal_hp
+		_crystal_line.text = "She holds the middle; your army comes in from all round her. Her Heart Crystal: %.0f." % boss_data.central_crystal_hp
 		if boss_data.loop_strike_every > 0.0:
 			_crystal_line.text = "The song is the clock: every %s loop she strikes the Heart Crystal. %d loops (%s) to beat her." % [
 				_mmss(boss_data.loop_strike_every), roundi(boss_data.central_crystal_hp / maxf(boss_data.loop_strike_damage, 1.0)),
@@ -418,6 +418,11 @@ func _on_event(e: Dictionary) -> void:
 			for uid in e.crystals:
 				_crystal_uids.append(int(uid))
 				var c: UnitInstance = units.get(int(uid), null)
+				if c == null and fight != null:
+					# Off the board (the ring's Heart Crystal): the fight still has it.
+					for fc in fight.crystals:
+						if fc.uid == int(uid):
+							c = fc
 				var hp := c.stat(StatModifier.Stat.MAX_HP) if c != null else 0.0
 				_crystal_hp[int(uid)] = hp
 				_crystal_max[int(uid)] = hp
@@ -460,6 +465,8 @@ func _on_event(e: Dictionary) -> void:
 				return  # her steady trickle at the edge is not news every time
 			_status.text = ("%s calls a swarm of thralls!" if bool(e.get("swarm", false)) else ("%s's Stalkers close in on your ranged units from the edge!" if bool(e.get("flank", false)) else "%s calls her shades — stay out of the circles!")) % boss_data.display_name
 		"song_strike":
+			_crystal_hp[int(e.crystal_uid)] = float(e.hp)
+			_crystal_line.text = _crystal_text()
 			_status.text = ("The song loops — %s strikes the Heart Crystal! %d loop%s left." % [
 				boss_data.display_name, int(e.left), "" if int(e.left) == 1 else "s"]) if int(e.left) > 0 \
 				else "The song loops one last time — the Heart Crystal shatters."
@@ -469,8 +476,15 @@ func _on_event(e: Dictionary) -> void:
 			_status.text = "%s! She plants her %s and wards it — only units you DROP from the Barracks now can hurt it. Every drop is ready: drag units onto the field!" % [String(e.name), _trial_core]
 		"trial_end":
 			_trial_until = -1.0
-			if bool(e.won):
+			if e.has("crystal_uid"):
+				_crystal_hp[int(e.crystal_uid)] = float(e.crystal_hp)
+				_crystal_line.text = _crystal_text()
+			if bool(e.won) and float(e.get("mended", 0.0)) > 0.0:
+				_status.text = "The %s is broken — the Heart Crystal mends %d, and %s reels for %ds!" % [String(e.core_name), roundi(float(e.mended)), boss_data.display_name, roundi(float(e.stagger))]
+			elif bool(e.won):
 				_status.text = "The %s is broken — %s reels for %ds, taking extra damage!" % [String(e.core_name), boss_data.display_name, roundi(float(e.stagger))]
+			elif String(e.get("petal", "")) != "":
+				_status.text = "The %s ripens — %s grows her %s!" % [String(e.core_name), boss_data.display_name, String(e.petal)]
 			else:
 				_status.text = "The %s ripens: %s heals %d%% and every crystal cracks (−%d%%)." % [String(e.core_name), boss_data.display_name, roundi(float(e.heal) * 100.0), roundi(float(e.crack) * 100.0)]
 		"petal_bloom":

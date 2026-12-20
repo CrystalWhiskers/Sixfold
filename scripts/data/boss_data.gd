@@ -162,6 +162,10 @@ extends Resource
 @export var trial_stagger: float = 6.0
 @export var trial_fail_heal: float = 0.05
 @export var trial_fail_crystal: float = 0.15
+## Break the key part and the Central / Heart Crystal mends by this much (never past
+## full); fail, and with `trial_fail_petal` she grows her next petal there and then.
+@export var trial_win_crystal: float = 0.0
+@export var trial_fail_petal: bool = false
 ## The id her ordinary summons (the ones her ward counts) are given; "" for the
 ## Crimson Shade.
 @export var minion_id: StringName = &""

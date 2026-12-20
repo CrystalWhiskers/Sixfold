@@ -15716,12 +15716,15 @@ func _test_heart_trial() -> void:
 	if hand != null and core != null:
 		sim._damage(core, 500.0, hand)
 	_check("and it can hurt it", core != null and core.current_hp < hp0)
+	bf.crystals[3].current_hp = 30000.0
 	var stuns0 := bf.staggers
 	if hand != null and core != null:
 		sim._damage(core, 1.0e7, hand)
 	bf._tick_trial()
 	_check("break it and the trial is won: she staggers", bf.trials_won == 1 and bf.staggers == stuns0 + 1
 		and bf.trial_core == null and bf.boss.stun_left > 0.0)
+	_check("and the Heart Crystal mends 5000 (never past full)", is_equal_approx(bf.crystals[3].current_hp, 35000.0),
+		str(bf.crystals[3].current_hp))
 	_check("a unit dropped outside a trial is not a hand", not bf.is_trial_hand(
 		bf.drop_unit(barracks.at(1, 0), Vector2i(8, 20))))
 	# A second trial, left to run out.
@@ -15733,10 +15736,11 @@ func _test_heart_trial() -> void:
 	var crystal0 := cr.current_hp
 	var boss_hp := bf.boss.stat(StatModifier.Stat.MAX_HP) * 0.5
 	bf.boss.current_hp = boss_hp
+	var petals0 := bf.petals_bloomed()
 	bf.trial_left = 0.01
 	bf._tick_trial()
-	_check("let the clock run out and it ripens: she heals (the Heart Crystal answers only to the song)",
-		bf.trials_lost == 1 and bf.trial_core == null and bf.boss.current_hp > boss_hp
+	_check("let the clock run out and it ripens into her next petal (the Heart Crystal answers only to the song)",
+		bf.trials_lost == 1 and bf.trial_core == null and bf.petals_bloomed() == petals0 + 1
 		and is_equal_approx(cr.current_hp, crystal0), "boss %.0f -> %.0f, crystal %.0f -> %.0f" % [boss_hp,
 		bf.boss.current_hp, crystal0, cr.current_hp])
 
@@ -15783,8 +15787,31 @@ func _test_heart_trial() -> void:
 		army.stun_left = 0.0
 		bf.on_minion_strike(hunter, army, 1.0)
 		_check("a Stalk Hunter's first lash roots its prey (only the first)", rooted and army.stun_left == 0.0)
+	# The ring: no crystal on the field, and she keeps to the middle.
+	var on_field := false
+	for u in sim.board.all_units():
+		if u.structure:
+			on_field = true
+	_check("in the ring no crystal stands on the field: the Heart Crystal is only a count",
+		not on_field and bf.crystals[3].is_alive())
+	bf.boss.stun_left = 0.0
+	bf._wander_left = 0.0
+	var at0 := bf.boss.cell
+	bf._ring_turn(bf.boss)
+	_check("every so often she drifts to another spot near the centre",
+		bf.boss.cell != at0 and BoardModel.tile_distance(bf.boss.cell, BossFight.RING_BOSS_CELL) <= BossFight.RING_ROAM,
+		"%s -> %s" % [at0, bf.boss.cell])
+	var far := Vector2i(8, 21)
+	if not sim.board.is_empty(far):
+		sim.board.remove(sim.board.unit_at(far))
+	sim.board.move_unit(bf.boss, far)
+	bf._wander_left = 99.0
+	bf._ring_turn(bf.boss)
+	_check("and if a move carries her away, she drifts straight back to the middle",
+		BoardModel.tile_distance(bf.boss.cell, BossFight.RING_BOSS_CELL) <= BossFight.RING_ROAM, str(bf.boss.cell))
 	# The song is the clock: the Heart Crystal answers only to her loop strikes.
 	var heart: UnitInstance = bf.crystals[3]
+	heart.current_hp = heart.stat(StatModifier.Stat.MAX_HP)
 	var full_heart := heart.current_hp
 	sim._damage(heart, 5000.0, bf.boss)
 	_check("the song is the clock: her own blows cannot hurt the Heart Crystal",

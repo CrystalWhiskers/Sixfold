@@ -467,18 +467,58 @@ func boss_team() -> int:
 # --- Setting up ---------------------------------------------------------------
 
 ## --- The ring layout (BossData.layout "ring", the Hollow Bloom's) ---------------
-## One Heart Crystal with all the health in the middle of the field and her beside it;
-## the army comes in from a ring all round them. Only the Central crystal exists (the
-## lane crystals are never placed), the fight starts "merged", and each Barracks
+## She holds the middle of the field and the army comes in from a ring all round her.
+## No crystal stands on the field: the Central crystal is her Heart Crystal, a count
+## kept off the board (with the song clock, of the loops left), the lane crystals are
+## never placed, the fight starts "merged", and each Barracks
 ## section's waves land on its own arc of the ring: Left the upper left, Right the
 ## upper right, Middle the bottom.
-const RING_CRYSTAL_CELL := Vector2i(8, 13)
-const RING_BOSS_CELL := Vector2i(8, 10)
+const RING_BOSS_CELL := Vector2i(8, 12)
 const RING_CENTRE := Vector2(8.0, 12.5)
 ## The middle of each section's arc, in degrees (0 = right, 90 = down), and how far
 ## either side of it its slots spread.
 const RING_ARCS := [210.0, 90.0, 330.0]
 const RING_SPREAD := 55.0
+
+
+## In the ring she keeps to the heart of the field: she fights whatever reaches her,
+## and every so often drifts to another spot within RING_ROAM tiles of the centre —
+## or straight back to it if a move has carried her further out.
+const RING_ROAM := 3
+const RING_DRIFT_TIME := 0.9
+var _wander_left := 20.0
+
+
+func _ring_turn(u: UnitInstance) -> void:
+	var home := RING_BOSS_CELL
+	var strayed := BoardModel.tile_distance(u.cell, home) > RING_ROAM
+	if not strayed and _wander_left > 0.0:
+		return
+	_wander_left = sim.rng.randf_range(18.0, 30.0)
+	var spots: Array[Vector2i] = []
+	for dy in range(-RING_ROAM, RING_ROAM + 1):
+		for dx in range(-RING_ROAM, RING_ROAM + 1):
+			var c := home + Vector2i(dx, dy)
+			if c == u.cell or BoardModel.tile_distance(c, home) > RING_ROAM:
+				continue
+			if sim.board.is_empty(c) and not BoardModel.is_blocked(c):
+				spots.append(c)
+	if spots.is_empty():
+		return
+	var to: Vector2i = spots[sim.rng.randi_range(0, spots.size() - 1)]
+	if strayed:
+		# Back towards the centre: the free spot nearest it.
+		to = spots[0]
+		for c in spots:
+			if BoardModel.tile_distance(c, home) < BoardModel.tile_distance(to, home):
+				to = c
+	var from := u.cell
+	if sim.board.move_unit(u, to):
+		u.move_from = from
+		u.target = null
+		sim._emit("move", {uid = u.uid, from = from, to = to, duration = RING_DRIFT_TIME,
+			step = 0, leap = true})
+		sim._emit("boss_drift", {uid = u.uid, from = from, cell = to})
 
 
 func is_ring() -> bool:
@@ -515,9 +555,12 @@ func place_structures(board: BoardModel, boss_data: BossData) -> void:
 		c.sealed = i == 3
 		if is_ring():
 			if i == 3:
+				# Not a thing on the field: her Heart Crystal is the count of loops the
+				# song has left, kept off the board (at her centre, for aiming).
 				cd.display_name = "Heart Crystal"
 				c.sealed = false
-				board.force_place(c, RING_CRYSTAL_CELL)
+				c.cell = RING_BOSS_CELL
+				c.reset_for_battle()
 			else:
 				# No lane crystals in the ring: never on the field, and never rebuilt.
 				c.current_hp = 0.0
@@ -715,6 +758,9 @@ func boss_turn() -> void:
 		u.target = foe
 		if u.can_attack_now():
 			sim._begin_attack(u)
+		return
+	if is_ring():
+		_ring_turn(u)
 		return
 	var striker := retaliation_target()
 	if striker != null:
@@ -1776,6 +1822,7 @@ func tick() -> void:
 	_tick_summon_tricks()
 	_tick_trial()
 	_tick_song()
+	_wander_left -= CombatSim.TICK
 	_refresh_upgrades()
 	_check_crystals()
 	_check_phase()
@@ -2518,9 +2565,15 @@ func _tick_song() -> void:
 	if not heart.is_alive():
 		return
 	loop_strikes += 1
-	_loop_striking = true
-	sim._damage(heart, data.loop_strike_damage, boss, true, false, false)
-	_loop_striking = false
+	if is_ring():
+		# Off the board: the strike comes straight off its count.
+		heart.current_hp = maxf(heart.current_hp - data.loop_strike_damage, 0.0)
+		if heart.current_hp <= 0.0:
+			heart.state = UnitInstance.State.DEAD
+	else:
+		_loop_striking = true
+		sim._damage(heart, data.loop_strike_damage, boss, true, false, false)
+		_loop_striking = false
 	sim._emit("song_strike", {uid = boss.uid, crystal_uid = heart.uid, cell = heart.cell,
 		damage = data.loop_strike_damage, strikes = loop_strikes, left = loops_left(),
 		hp = heart.current_hp})
@@ -2647,12 +2700,26 @@ func _end_trial(won: bool) -> void:
 	trial_core = null
 	trial_next = data.trial_every
 	_trial_hands.clear()
+	var mended := 0.0
+	var grew := ""
 	var cracked: Array[Vector2i] = []
 	if won:
 		trials_won += 1
 		stagger(data.trial_stagger, data.posture_amp)
+		if data.trial_win_crystal > 0.0 and crystals[3].is_alive():
+			# The Heart Crystal mends: never past its full health.
+			var heart := crystals[3]
+			mended = minf(data.trial_win_crystal, heart.stat(StatModifier.Stat.MAX_HP) - heart.current_hp)
+			heart.current_hp += mended
 	else:
 		trials_lost += 1
+		if data.trial_fail_petal:
+			# The Heartseed ripens into her next petal, there and then.
+			for pi in data.petals.size():
+				if not petal_state.has(pi):
+					_bloom(pi)
+					grew = data.petals[pi].display_name
+					break
 		heal_boss(boss.stat(StatModifier.Stat.MAX_HP) * data.trial_fail_heal)
 		for c in crystals:
 			if c.is_alive() and not c.sealed and not song_clock():
@@ -2665,7 +2732,8 @@ func _end_trial(won: bool) -> void:
 	sim._emit("trial_end", {won = won, name = data.trial_name, core_name = data.trial_core_name,
 		cell = core.cell if core != null else Vector2i.ZERO, boss_uid = boss.uid,
 		cracked = cracked, stagger = data.trial_stagger, heal = data.trial_fail_heal,
-		crack = data.trial_fail_crystal})
+		crack = data.trial_fail_crystal, mended = mended, petal = grew,
+		crystal_uid = crystals[3].uid, crystal_hp = crystals[3].current_hp})
 
 
 # --- Her summons' own tricks ----------------------------------------------------

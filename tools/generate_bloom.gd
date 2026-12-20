@@ -75,7 +75,11 @@ func _initialize() -> void:
 	b.trial_seconds = 25.0
 	b.trial_core_hp = 7000.0
 	b.trial_stagger = 6.0
-	b.trial_fail_heal = 0.05
+	# Win it and the Heart Crystal mends 5000 (half a loop); fail and the seed ripens
+	# into her next petal.
+	b.trial_win_crystal = 5000.0
+	b.trial_fail_petal = true
+	b.trial_fail_heal = 0.0
 	b.trial_fail_crystal = 0.15
 	b.petals = _petals()
 	b.bud_min_range = 4

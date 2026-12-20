@@ -258,7 +258,7 @@ func _apply(e: Dictionary) -> void:
 			if bool(e.won):
 				_view.effects().ring(_view.cell_to_pos(e.cell), _view.tile_size * 0.2,
 					_view.tile_size * 3.5, Color(1.0, 0.95, 0.55), _fx_life(0.8))
-				_view.spawn_label(_view.cell_to_pos(e.cell), "%s BROKEN!" % String(e.core_name).to_upper(),
+				_view.spawn_label(_view.cell_to_pos(e.cell), ("%s BROKEN! HEART +%d" % [String(e.core_name).to_upper(), roundi(float(e.get("mended", 0.0)))]) if float(e.get("mended", 0.0)) > 0.0 else "%s BROKEN!" % String(e.core_name).to_upper(),
 					Color(1.0, 0.92, 0.45))
 			else:
 				var cracked: Array[Vector2i] = []
