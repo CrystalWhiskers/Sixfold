@@ -109,6 +109,7 @@ func _ready() -> void:
 	column.add_child(_build_portrait_toggle())
 	column.add_child(_build_scroll())
 	column.add_child(_build_playlist())
+	column.add_child(_build_computer_level())
 	column.add_child(_build_boss_toggle())
 	column.add_child(_build_boss_choice())
 	column.add_child(_build_difficulty())
@@ -599,6 +600,7 @@ func _paint(b: Button, colour: Color) -> void:
 
 func open() -> void:
 	_refresh_volume()
+	_refresh_computer_level()
 	_refresh_portraits()
 	_refresh_tiers()
 	_refresh_boss_choice()
@@ -654,6 +656,55 @@ func _build_boss_choice() -> Control:
 func _refresh_boss_choice() -> void:
 	for i in _boss_choice_buttons.size():
 		_boss_choice_buttons[i].set_pressed_no_signal(i == GameSetup.boss_choice)
+
+
+var _computer_buttons: Array[Button] = []
+var _computer_note: Label = null
+
+
+func _build_computer_level() -> Control:
+	## Battle the Computer: how well it plays — Easy, Normal or Hard.
+	var box := VBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 6)
+	box.add_child(_heading("Battle the Computer: opponent"))
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 6)
+	box.add_child(row)
+	var group := ButtonGroup.new()
+	_computer_buttons.clear()
+	for i in ComputerAI.LEVEL_NAMES.size():
+		var b := Button.new()
+		b.text = ComputerAI.level_name(i)
+		b.custom_minimum_size = Vector2(PANEL_WIDTH * 0.2, 32.0)
+		b.add_theme_font_size_override("font_size", 13)
+		b.toggle_mode = true
+		b.button_group = group
+		b.pressed.connect(Audio.play_confirm)
+		b.pressed.connect(func():
+			GameSetup.computer_level = i
+			_refresh_computer_level())
+		row.add_child(b)
+		_computer_buttons.append(b)
+	_computer_note = Label.new()
+	_computer_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_computer_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_computer_note.custom_minimum_size = Vector2(PANEL_WIDTH * 0.9, 0.0)
+	_computer_note.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_computer_note.add_theme_font_size_override("font_size", 12)
+	box.add_child(_computer_note)
+	_refresh_computer_level()
+	return box
+
+
+func _refresh_computer_level() -> void:
+	if _computer_note == null:
+		return
+	var level := clampi(GameSetup.computer_level, 0, ComputerAI.LEVEL_NAMES.size() - 1)
+	for i in _computer_buttons.size():
+		_computer_buttons[i].set_pressed_no_signal(i == level)
+	_computer_note.text = ComputerAI.describe_level(level)
 
 
 var _difficulty_buttons: Array[Button] = []

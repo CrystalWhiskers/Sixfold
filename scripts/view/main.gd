@@ -75,6 +75,8 @@ var round_end_hold := ROUND_END_HOLD
 var battle_start_hold := BATTLE_START_HOLD
 var battle_running := false
 var _kept_recruits := 0
+## The computer's side in Battle the Computer: merges, formation, buffs, tactics.
+var _ai := ComputerAI.new()
 var _spent_casters := 0
 
 
@@ -210,6 +212,7 @@ func _ready() -> void:
 	] as Array[LoadoutData])
 	_player_rng.seed = seed_value
 	_ai_rng.seed = seed_value + 9001
+	_ai.level = clampi(GameSetup.computer_level, 0, 2) as ComputerAI.Level
 	_buff_rng.seed = seed_value + 77
 	_begin_prep()
 
@@ -436,7 +439,9 @@ func _begin_prep() -> void:
 	for team in [BoardModel.TEAM_B, BoardModel.TEAM_A]:
 		placed[team] = _summon(team, _rng_for(team))
 	if not _pvp():
-		_ai_merge_pass()
+		_ai.merge(board, AI_TEAM, MatchState.UNITS_PER_DRAW)
+		_ai.choose_tactic(_last_formation.get(PLAYER_TEAM, []), BoardModel.WIDTH)
+		_ai.arrange(board, AI_TEAM)
 
 	_prep_queue = _human_teams()
 	_open_prep_turn(_prep_queue[0], int(placed[_prep_queue[0]]))
@@ -874,7 +879,13 @@ func _ai_pick_buff(rarity: BuffData.Rarity) -> void:
 		_fielded_ids(AI_TEAM), rarity)
 	if options.is_empty():
 		return
-	_grant(AI_TEAM, options[_buff_rng.randi_range(0, options.size() - 1)], rarity)
+	if _ai.level == ComputerAI.Level.HARD and _ai.best_score(options, board, AI_TEAM) < 2.0:
+		# A poor hand: Hard rerolls it once, as the player may.
+		var again := _buffs.offer(_buff_rng, BuffPool.OPTIONS, _taken_ids(AI_TEAM),
+			_fielded_ids(AI_TEAM), rarity)
+		if not again.is_empty():
+			options = again
+	_grant(AI_TEAM, _ai.pick_buff(options, board, AI_TEAM, _buff_rng), rarity)
 
 
 func _grant(team: int, buff: BuffData, rarity: BuffData.Rarity) -> void:
@@ -1037,7 +1048,7 @@ func _start_battle() -> void:
 	_seed_force_bar()
 	_refresh_hud()
 	_show_ready_banner()
-	_status.text = "Both sides are set. Steady..."
+	_status.text = "Both sides are set. Steady..." + ((" " + _ai.tactic_line()) if not _pvp() and not _ai.tactic_line().is_empty() else "")
 	await get_tree().create_timer(maxf(battle_start_hold, 0.01)).timeout
 	if not is_inside_tree() or MatchState.phase != MatchState.Phase.BATTLE:
 		return
@@ -1109,6 +1120,8 @@ func _conclude_round() -> void:
 	if _pending_winner >= 0:
 		label = "%s won the round." % GameSetup.team_name(_pending_winner)
 	MatchState.record_round(_pending_winner)
+	if not _pvp():
+		_ai.record(_pending_winner == AI_TEAM)
 
 	_board_view.rebuild()
 	_refresh_hud()

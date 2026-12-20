@@ -134,6 +134,9 @@ var portraits := false:
 ## Boss defence: hold each crystal's army on the field to the boss's zone cap. Off by
 ## default — every wave lands in full while there is room.
 var boss_army_limit := false
+## Battle the Computer: how well the computer plays (ComputerAI.Level: 0 Easy, 1 Normal,
+## 2 Hard). Normal by default.
+var computer_level := 1
 ## Boss defence: unit ability upgrades carry on to Lv10, or stop at Lv5 (health and
 ## attack keep growing either way). On by default.
 var boss_ability_lv10 := true

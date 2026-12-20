@@ -220,6 +220,7 @@ func _initialize() -> void:
 	_test_attack_range_preview()
 	_test_hollow_bloom()
 	_test_heart_trial()
+	_test_computer_ai()
 	_test_fast_pathfinder_matches()
 	_test_mirror_matchup_is_fair()
 
@@ -15571,6 +15572,92 @@ func _mix(s: AudioStream, at: float, n: int) -> PackedVector2Array:
 
 func _audio_script() -> GDScript:
 	return load("res://autoload/audio.gd") as GDScript
+
+
+func _test_computer_ai() -> void:
+	_section("Battle the Computer: the computer's tactics")
+	BoardModel.reset_map()
+	var board := BoardModel.new()
+	var cells := board.deploy_cells(BoardModel.TEAM_A)
+	var ids := ["warden", "warden", "archer", "archer", "warden", "archer"]
+	for i in ids.size():
+		board.place(UnitInstance.create(_find(ids[i]), BoardModel.TEAM_A), cells[i])
+	var ai := ComputerAI.new()
+	ai.level = ComputerAI.Level.NORMAL
+	ai.tactic = ComputerAI.Tactic.PHALANX
+	ai.arrange(board, BoardModel.TEAM_A)
+	var melee_y := 0.0
+	var ranged_y := 0.0
+	var nm := 0
+	var nr := 0
+	for u in board.units_of(BoardModel.TEAM_A):
+		if u.data.attack_type == UnitData.AttackType.RANGED:
+			ranged_y += u.cell.y
+			nr += 1
+		else:
+			melee_y += u.cell.y
+			nm += 1
+	# Team A's front is its highest row.
+	_check("a Phalanx puts its melee in front and its ranged behind them",
+		nm > 0 and nr > 0 and melee_y / nm > ranged_y / nr and board.units_of(BoardModel.TEAM_A).size() == 6,
+		"melee row %.1f, ranged row %.1f" % [melee_y / maxf(nm, 1), ranged_y / maxf(nr, 1)])
+	var before := board.units_of(BoardModel.TEAM_A).size()
+	var merged := ai.merge(board, BoardModel.TEAM_A, 0)
+	_check("Normal merges everything that can merge", merged >= 2
+		and board.units_of(BoardModel.TEAM_A).size() == before - merged, "%d merges" % merged)
+	var easy := ComputerAI.new()
+	easy.level = ComputerAI.Level.EASY
+	var board2 := BoardModel.new()
+	for i in 4:
+		board2.place(UnitInstance.create(_find("warden"), BoardModel.TEAM_A), cells[i])
+	_check("Easy keeps the old play: only as many merges as it is allowed",
+		easy.merge(board2, BoardModel.TEAM_A, 1) == 1)
+	# Hard reads the player's last formation.
+	var hard := ComputerAI.new()
+	hard.level = ComputerAI.Level.HARD
+	var archers: Array = []
+	for x in 6:
+		archers.append({data = _find("archer"), cell = Vector2i(x, BoardModel.HEIGHT - 1)})
+	_check("Hard answers a ranged-heavy army with a Pincer",
+		hard.choose_tactic(archers, BoardModel.WIDTH) == ComputerAI.Tactic.PINCER)
+	var lopsided: Array = []
+	for i in 6:
+		lopsided.append({data = _find("warden"), cell = Vector2i(BoardModel.WIDTH - 1 - (i % 2), BoardModel.HEIGHT - 1 - i / 2)})
+	_check("and a lopsided line with a Spearhead into its thin side",
+		hard.choose_tactic(lopsided, BoardModel.WIDTH) == ComputerAI.Tactic.SPEARHEAD and hard.spear_third == 0)
+	hard.record(false)
+	_check("and never repeats a tactic that just lost",
+		hard.choose_tactic(lopsided, BoardModel.WIDTH) != ComputerAI.Tactic.SPEARHEAD)
+	var normal := ComputerAI.new()
+	normal.level = ComputerAI.Level.NORMAL
+	normal.record(true)
+	var kept := normal.choose_tactic([], BoardModel.WIDTH) == ComputerAI.Tactic.PHALANX
+	normal.record(false)
+	_check("Normal keeps a tactic that wins and moves on from one that loses",
+		kept and normal.choose_tactic([], BoardModel.WIDTH) == ComputerAI.Tactic.PINCER)
+	# Buffs: scored, not random.
+	var pool := BuffPool.new()
+	pool.load_all()
+	var mine_buff: BuffData = null
+	var other_buff: BuffData = null
+	for b in pool.buffs:
+		if b.unit_id == &"warden" and mine_buff == null:
+			mine_buff = b
+		elif b.unit_id != &"" and b.unit_id != &"warden" and b.unit_id != &"archer" \
+				and not b.also_units.has(&"warden") and other_buff == null:
+			other_buff = b
+	_check("it takes buffs for units it has over buffs for units it does not",
+		mine_buff != null and other_buff != null
+		and ComputerAI.buff_score(mine_buff, board, BoardModel.TEAM_A)
+			> ComputerAI.buff_score(other_buff, board, BoardModel.TEAM_A))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	_check("and picks the better of the two", ai.pick_buff([other_buff, mine_buff], board,
+		BoardModel.TEAM_A, rng) == mine_buff)
+	var m := (load("res://tools/measure_ai.gd") as GDScript)
+	var r: Dictionary = m.play_match(7, ComputerAI.Level.HARD, ComputerAI.Level.EASY)
+	_check("a whole match between two computers plays out", int(r.winner) >= -1 and int(r.rounds) >= 4,
+		str(r))
 
 
 func _test_heart_trial() -> void:
