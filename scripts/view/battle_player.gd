@@ -195,26 +195,18 @@ func _apply(e: Dictionary) -> void:
 			var pcol: Color = e.get("color", Color(0.9, 0.7, 1.0))
 			var boss_at := _at(int(e.uid), e.cell)
 			var hit_at := _at(int(e.target_uid), e.target_cell) if int(e.target_uid) >= 0 else boss_at
-			var amt := roundi(float(e.amount))
 			var pv2 := _view.view_for(int(e.uid))
 			if pv2 != null:
 				pv2.petal_pulse[int(e.index)] = Time.get_ticks_msec() * 0.001
 			match int(e.petal_kind):
 				BossPetal.Kind.THORN, BossPetal.Kind.MIRROR:
 					_view.spawn_beam(boss_at, hit_at, pcol, false, _fx_life(0.35))
-					_view.spawn_label(hit_at, "%s −%d" % [("THORNS" if int(e.petal_kind) == BossPetal.Kind.THORN
-						else "MIRRORED"), amt], pcol)
 				BossPetal.Kind.ROOT:
 					_view.effects().ring(boss_at, _view.tile_size * 1.6, _view.tile_size * 0.3, pcol, _fx_life(0.7))
-					_view.spawn_label(boss_at, "ROOTED +%d" % amt, pcol)
 				BossPetal.Kind.GALE:
 					_view.effects().ring(boss_at, _view.tile_size * 0.4, _view.tile_size * 1.8, pcol, _fx_life(0.4))
-					_view.spawn_label(boss_at, "GALE: SWIFT", pcol)
-				BossPetal.Kind.EMBER:
-					_view.spawn_label(boss_at, "EMBER: %d TILES BURN" % amt, pcol)
 				BossPetal.Kind.POLLEN:
 					_view.effects().ring(boss_at, _view.tile_size * 0.4, _view.tile_size * 3.0, pcol, _fx_life(0.8))
-					_view.spawn_label(boss_at, "POLLEN: %d SPROUT" % amt, pcol)
 		"petal_bloom", "petal_wither":
 			var pv := _view.view_for(int(e.uid))
 			var bloomed: bool = e.kind == "petal_bloom"

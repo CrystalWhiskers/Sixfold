@@ -85,6 +85,9 @@ var _collapse_btn: Button = null
 var _boss_stats: Label = null
 ## Her petals, one coloured entry each, along the top of the field.
 var _petal_hud: RichTextLabel = null
+## index -> [callout, when]: what each petal last did, shown in its HUD entry for a moment.
+var _petal_calls: Dictionary = {}
+const PETAL_CALL_SECONDS := 1.6
 var barracks_hidden := false
 var _results: Control = null
 
@@ -505,6 +508,23 @@ func _on_event(e: Dictionary) -> void:
 				_status.text = "The %s ripens — %s grows her %s!" % [String(e.core_name), boss_data.display_name, String(e.petal)]
 			else:
 				_status.text = "The %s ripens: %s heals %d%% and every crystal cracks (−%d%%)." % [String(e.core_name), boss_data.display_name, roundi(float(e.heal) * 100.0), roundi(float(e.crack) * 100.0)]
+		"petal_proc":
+			var amt := roundi(float(e.amount))
+			var call := ""
+			match int(e.petal_kind):
+				BossPetal.Kind.THORN:
+					call = "THORNS −%d" % amt
+				BossPetal.Kind.MIRROR:
+					call = "MIRRORED −%d" % amt
+				BossPetal.Kind.ROOT:
+					call = "ROOTED +%d" % amt
+				BossPetal.Kind.GALE:
+					call = "SWIFT STRIKE"
+				BossPetal.Kind.EMBER:
+					call = "%d TILES BURN" % amt
+				BossPetal.Kind.POLLEN:
+					call = "%d SPROUT" % amt
+			_petal_calls[int(e.index)] = [call, Time.get_ticks_msec() * 0.001]
 		"petal_bloom":
 			_tint_petal(int(e.index), "bloomed")
 			_status.text = "%s blooms: %s. Destroy its bud on the field to wither it!" % [
@@ -1269,6 +1289,9 @@ func petal_hud_text() -> String:
 				what = "burning ground · %d tiles set alight" % roundi(done)
 			BossPetal.Kind.POLLEN:
 				what = "%d seedlings every %ds · %d sprouted" % [roundi(p.power), roundi(p.period), roundi(done)]
+		var pc: Array = _petal_calls.get(i, [])
+		if not pc.is_empty() and Time.get_ticks_msec() * 0.001 - float(pc[1]) < PETAL_CALL_SECONDS:
+			what += "  [b][color=#%s]%s![/color][/b]" % [p.color.lightened(0.35).to_html(false), String(pc[0])]
 		parts.append("[color=#%s]● %s[/color] %s" % [hex, p.display_name.replace(" Petal", ""), what])
 	var head := "Petals %d/%d" % [fight.petals_bloomed(), fight.petal_count()]
 	if parts.is_empty() and next_at < INF and _player != null:
