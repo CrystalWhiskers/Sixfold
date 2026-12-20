@@ -70,8 +70,9 @@ func _initialize() -> void:
 	b.arena = &"garden"
 	# Her video and its song (the Flower Boss video, kept on this machine only:
 	# audio/boss/ is never committed). The song is 80 BPM in 3:12 cycles of 256 beats;
-	# the sky breaks into dawn at 1:36 of each cycle, beat 128, and that is when her
-	# petals bloom, one a cycle, unless her health brings one on sooner.
+	# the sky breaks into dawn at 1:36 of each cycle (beat 128) until 2:24 (beat 192),
+	# and the dawn break is when her petals bloom, one a cycle, unless her health
+	# brings one on sooner.
 	b.background_video = "res://audio/boss/flower_boss.ogv"
 	b.background_music = "res://audio/boss/flower_boss.ogg"
 	b.music_bpm = 80.0
