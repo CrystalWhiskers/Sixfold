@@ -262,6 +262,20 @@ func _check_portrait_toggle() -> void:
 	# The settings live behind the Settings button now, so the panel has to be
 	# open before anything in it has a position or can be clicked.
 	_menu._settings.open()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var done: Button = _menu._settings.done_button
+	var screen := get_viewport().get_visible_rect()
+	_check("the settings' Done button is on screen, however long the list gets",
+		done != null and done.is_visible_in_tree()
+		and screen.encloses(Rect2(done.global_position, done.size)),
+		"Done at %s" % ("-" if done == null else str(done.global_position)))
+	var esc := InputEventAction.new()
+	esc.action = &"ui_cancel"
+	esc.pressed = true
+	_menu._settings._unhandled_input(esc)
+	_check("and Esc leaves the settings too", not _menu._settings.visible)
+	_menu._settings.open()
 	var b: Button = _menu._settings._portrait_button
 	_check("the menu has a portrait switch", b != null)
 	if b == null:
@@ -841,7 +855,7 @@ func _run() -> void:
 	_check("every menu button is on screen", spilled.is_empty(), "; ".join(spilled))
 	await _check_backdrop()
 	_check_playlist(buttons)
-	_check_portrait_toggle()
+	await _check_portrait_toggle()
 	_check_tier_toggle()
 	_check_volume_slider()
 	_check_category_sliders()

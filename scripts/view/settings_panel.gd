@@ -58,6 +58,7 @@ var _boss_button: Button = null
 var _scroll_slider: HSlider = null
 var _scroll_label: Label = null
 var _scroll_demo: ScrollDemo = null
+var done_button: Button = null
 
 
 func _ready() -> void:
@@ -80,11 +81,22 @@ func _ready() -> void:
 	frame.add_theme_constant_override("margin_bottom", 40)
 	add_child(frame)
 
+	# The settings scroll; Done stays pinned under them. The list outgrew the screen
+	# once the Boss Defence rows were added, and pushed Done off the bottom with no
+	# way to reach it.
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 12)
+	frame.add_child(outer)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	outer.add_child(scroll)
 	var column := VBoxContainer.new()
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
-	column.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_theme_constant_override("separation", 14)
-	frame.add_child(column)
+	scroll.add_child(column)
 
 	var title := Label.new()
 	title.text = "Settings"
@@ -109,7 +121,15 @@ func _ready() -> void:
 	done.add_theme_font_size_override("font_size", 17)
 	done.pressed.connect(Audio.play_confirm)
 	done.pressed.connect(_on_done)
-	column.add_child(done)
+	outer.add_child(done)
+	done_button = done
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	# Esc (or the back button) leaves the settings too.
+	if visible and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_on_done()
 
 
 func _heading(text: String) -> Label:
