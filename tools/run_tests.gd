@@ -15599,7 +15599,26 @@ func _test_hollow_bloom() -> void:
 				if q.x >= 0 and q.y >= 0 and q.x < BossFight.WIDTH and q.y < BossFight.HEIGHT \
 						and garden.rows[q.y][q.x] != MapData.OPEN:
 					open_near = false
-	_check("she fights in her own arena, the Withered Garden, a legal map that keeps every crystal clear",
+	var parts := {}
+	var water := 0
+	for gy in BossFight.HEIGHT:
+		for gx in BossFight.WIDTH:
+			var part := BossFight.flower_petal_of(Vector2i(gx, gy))
+			parts[part] = int(parts.get(part, 0)) + 1
+			if garden.rows[gy][gx] == MapData.VOID:
+				water += 1
+	_check("her field is a flower: a heart and six petals, with water round them",
+		parts.has(BossFight.FLOWER_HEART_ID) and range(6).all(func(k): return int(parts.get(k, 0)) >= 10)
+		and water == int(parts.get(BossFight.FLOWER_NONE, 0)) and water > 40, str(parts))
+	var order: Array[Color] = []
+	for p in bloom.petals:
+		order.append(p.color)
+	_check("she is red, and grows aqua, purple, green, orange, yellow and blue petals in that order",
+		bloom.accent.r > 0.7 and bloom.accent.g < 0.3 and order.size() == 6
+		and order[0].g > 0.8 and order[0].b > 0.8 and order[1].b > order[1].g
+		and order[2].g > order[2].r and order[3].r > 0.9 and order[3].g < 0.7
+		and order[4].r > 0.9 and order[4].g > 0.8 and order[5].b > 0.9 and order[5].r < 0.4)
+	_check("she fights in her own arena, the Blooming Garden, a legal map that keeps every crystal clear",
 		bloom.arena == &"garden" and garden.invalid_reason().is_empty()
 		and garden.rows != BossFight.make_map().rows and open_near, garden.invalid_reason())
 	_check("her music is her own song, not the Arbiter's themes: one song and video for the whole fight",
@@ -15645,7 +15664,9 @@ func _test_hollow_bloom() -> void:
 	for u in sim._units:
 		if u.is_alive() and u.data.id == &"warden":
 			melee = u
-	bf._bloom(1)
+	for pi in bf.data.petals.size():
+		if bf.data.petals[pi].kind == BossPetal.Kind.THORN:
+			bf._bloom(pi)
 	if melee != null:
 		melee.shield = 0.0
 		var h0 := melee.current_hp
@@ -15654,7 +15675,9 @@ func _test_hollow_bloom() -> void:
 		_check("the thorn petal hurts a melee striker back", melee.current_hp < h0,
 			"%.0f -> %.0f" % [h0, melee.current_hp])
 	# Root: she mends while she stands still.
-	bf._bloom(5)
+	for pi in bf.data.petals.size():
+		if bf.data.petals[pi].kind == BossPetal.Kind.ROOT:
+			bf._bloom(pi)
 	bf.boss.current_hp = full * 0.5
 	bf.boss.state = UnitInstance.State.IDLE
 	var hp_r := bf.boss.current_hp

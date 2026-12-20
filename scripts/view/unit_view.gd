@@ -818,7 +818,7 @@ func _draw_bloom() -> void:
 		var col: Color
 		var reach := 0.9
 		if st.is_empty():
-			col = Color(0.30, 0.24, 0.34, 0.55)  # not yet grown: a dim bud of a petal
+			col = Color(0.42, 0.22, 0.24, 0.55)  # not yet grown: a dim red bud of a petal
 			reach = 0.55
 		elif String(st[1]) == "withered":
 			col = Color(0.35, 0.33, 0.30, 0.8)
@@ -843,11 +843,12 @@ func _draw_bloom() -> void:
 		draw_colored_polygon(pts, col)
 		draw_polyline(pts, Color(col.darkened(0.45), 0.8 * alpha), 1.2)
 	# The hollow heart.
-	var heart := Color(0.16, 0.08, 0.20, alpha).lerp(Color(0.05, 0.0, 0.06, alpha), float(ph) / 3.0)
-	draw_circle(Vector2.ZERO, h * 0.36, Color(0.55, 0.40, 0.75, 0.85 * alpha))
+	# She is red: a scarlet rim round a heart that darkens to deep crimson by her last phase.
+	var heart := Color(0.55, 0.06, 0.10, alpha).lerp(Color(0.22, 0.0, 0.03, alpha), float(ph) / 3.0)
+	draw_circle(Vector2.ZERO, h * 0.36, Color(0.92, 0.16, 0.20, 0.95 * alpha))
 	draw_circle(Vector2.ZERO, h * 0.30, heart)
 	var glow := 0.5 + 0.5 * sin(t * 2.5)
-	draw_circle(Vector2.ZERO, h * 0.12, Color(0.85, 0.55, 1.0, (0.35 + 0.4 * glow) * alpha))
+	draw_circle(Vector2.ZERO, h * 0.12, Color(1.0, 0.45, 0.40, (0.35 + 0.4 * glow) * alpha))
 	if held != HELD_NONE:
 		draw_arc(Vector2.ZERO, h * 1.05, 0.0, TAU, 32, Color(0.60, 0.82, 0.95, 0.9 * alpha), 2.0)
 	if flash > 0.0:

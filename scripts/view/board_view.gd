@@ -44,11 +44,19 @@ const KEY_PAN := 46.0
 
 @export var tile_size := 84.0
 @export var player_team := BoardModel.TEAM_B
-## Draw void tiles as still water (the Withered Garden's ponds) instead of leaving them out.
+## Draw void tiles as still water (the Blooming Garden's water) instead of leaving them out.
 var water_voids := false
 ## How solid the ground is. Below 1 the tiles are see-through, for a board drawn over
 ## a moving background (the Hollow Bloom's video); walls and units stay solid.
 var ground_alpha := 1.0
+## A field shaped like a flower (the Hollow Bloom's): `flower_shapes` holds each petal's
+## outline in tile units, washed in its `petal_tints` colour; `flower_heart` is the
+## heart (centre x, y and radius, in tiles), in `heart_tint`. The void round it is veiled.
+var flower_shapes: Array[PackedVector2Array] = []
+var flower_heart := Vector3.ZERO
+var petal_tints: Array[Color] = []
+var heart_tint := Color(0, 0, 0, 0)
+const FLOWER_VEIL := Color(0.03, 0.01, 0.04, 0.55)
 @export var interactive := true
 
 var fog := false
@@ -907,6 +915,10 @@ func _draw() -> void:
 					draw_rect(pond, Color(0.10, 0.22, 0.28, ground_alpha), true)
 					draw_arc(pond.get_center(), tile_size * 0.28, 0.3, 2.6, 12,
 						Color(0.55, 0.80, 0.85, 0.5), 1.2)
+				elif not flower_shapes.is_empty():
+					# Round a flower field, the outside is veiled so the flower stands out.
+					draw_rect(Rect2(Vector2(x, y) * tile_size, Vector2(tile_size, tile_size)),
+						FLOWER_VEIL, true)
 				continue
 			var r := Rect2(Vector2(x, y) * tile_size, Vector2(tile_size, tile_size))
 			var tc := _tile_color(cell)
@@ -924,6 +936,7 @@ func _draw() -> void:
 
 	_draw_aura_zones()
 	_draw_zones()
+	_draw_flower()
 	_draw_fuse_marks()
 
 	if _drag_uid >= 0 and board != null:
@@ -1144,7 +1157,7 @@ func _draw_grid() -> void:
 
 func _draw_wall(r: Rect2, breakable := false, left := 1.0) -> void:
 	if water_voids and not breakable:
-		# The Withered Garden: a hedge, not a rock — a dark green bush of leaves.
+		# The garden: a hedge, not a rock — a dark green bush of leaves.
 		var c := r.get_center()
 		draw_rect(r.grow(-2.0), Color(0.14, 0.30, 0.16), true)
 		for k in 5:
@@ -1275,6 +1288,35 @@ func _draw_dashed(from: Vector2, to: Vector2) -> void:
 		draw_line(from + dir * travelled, from + dir * (travelled + seg),
 			Color(0.85, 0.70, 0.42, 0.75), 2.0)
 		travelled += dash + gap
+
+
+func _draw_flower() -> void:
+	## The flower drawn over its tiles as smooth shapes: each petal a teardrop washed
+	## in its colour with a bright rim and a midrib, and the round heart in the middle.
+	if flower_shapes.is_empty():
+		return
+	for i in flower_shapes.size():
+		var pts := PackedVector2Array()
+		var full := board_size()
+		for p in flower_shapes[i]:
+			# Kept on the board: the outer petals would otherwise poke past its edges.
+			pts.append((p * tile_size).clamp(Vector2.ZERO, full))
+		var tint: Color = petal_tints[i] if i < petal_tints.size() else Color(1, 1, 1, 0.1)
+		draw_colored_polygon(pts, tint)
+		var rim := tint
+		rim.a = 0.95 if tint.a > 0.3 else 0.55
+		var closed := pts.duplicate()
+		closed.append(pts[0])
+		draw_polyline(closed, rim, 3.0, true)
+		# The midrib: base to tip, down the middle of the petal.
+		var half := pts.size() / 2
+		var rib := rim
+		rib.a *= 0.5
+		draw_line(pts[0].lerp(pts[pts.size() - 1], 0.5), pts[half - 1].lerp(pts[half], 0.5), rib, 2.0, true)
+	var centre := Vector2(flower_heart.x, flower_heart.y) * tile_size
+	var radius := flower_heart.z * tile_size
+	draw_circle(centre, radius, heart_tint)
+	draw_arc(centre, radius, 0.0, TAU, 48, Color(0.95, 0.25, 0.25, 0.95), 3.0, true)
 
 
 func _draw_zones() -> void:

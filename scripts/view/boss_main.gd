@@ -23,7 +23,7 @@ const ZONE_GROUND: Array[Color] = [
 	Color(0.75, 0.45, 0.95, 0.10), Color(0.95, 0.80, 0.35, 0.12),
 ]
 
-## The Withered Garden's ground: mossy greens and a warm earthen centre.
+## The Blooming Garden's ground under the petal colours: faint greens and a warm centre.
 const GARDEN_GROUND: Array[Color] = [
 	Color(0.30, 0.70, 0.40, 0.12), Color(0.55, 0.80, 0.35, 0.10),
 	Color(0.80, 0.45, 0.65, 0.11), Color(0.85, 0.60, 0.35, 0.13),
@@ -121,6 +121,14 @@ func _ready() -> void:
 	_view.zone_of = BossFight.zone_of_cell
 	_view.zone_colors = (GARDEN_GROUND if boss_data.arena == &"garden" else ZONE_GROUND)
 	_view.water_voids = boss_data.arena == &"garden"
+	if boss_data.arena == &"garden":
+		for i in BossFight.FLOWER_TIPS.size():
+			_view.flower_shapes.append(BossFight.flower_outline(i))
+		var heart := BossFight.FLOWER_HEART + Vector2(0.5, 0.5)
+		_view.flower_heart = Vector3(heart.x, heart.y, BossFight.FLOWER_HEART_RADIUS + 0.5)
+		_view.heart_tint = HEART_TINT
+		for i in 6:
+			_view.petal_tints.append(petal_tint(i, "dormant"))
 	add_child(_view)
 	_view.fit_to(BOARD_AREA)
 	_view.bind(board)
@@ -422,9 +430,11 @@ func _on_event(e: Dictionary) -> void:
 				return  # her steady trickle at the edge is not news every time
 			_status.text = ("%s calls a swarm of thralls!" if bool(e.get("swarm", false)) else ("%s's Stalkers close in on your ranged units from the edge!" if bool(e.get("flank", false)) else "%s calls her shades — stay out of the circles!")) % boss_data.display_name
 		"petal_bloom":
+			_tint_petal(int(e.index), "bloomed")
 			_status.text = "%s blooms: %s. Destroy its bud on the field to wither it!" % [
 				String(e.name), String(e.get("note", ""))]
 		"petal_wither":
+			_tint_petal(int(e.index), "withered")
 			_status.text = "%s withers — its power is gone, and %s reels." % [String(e.name),
 				boss_data.display_name]
 		"boss_retreat":
@@ -808,6 +818,33 @@ func _on_menu() -> void:
 	get_tree().change_scene_to_file(MENU_SCENE)
 
 
+# --- The Hollow Bloom's flower field --------------------------------------------
+#
+# Each petal of the field wears the colour of the petal of hers it stands for: faint
+# while that power sleeps, bright once it blooms, grey once its bud is cut down. Her
+# heart, in the middle, is red like her.
+
+const HEART_TINT := Color(0.85, 0.12, 0.16, 0.22)
+const PETAL_TINT_ALPHA := {"dormant": 0.16, "bloomed": 0.42, "withered": 0.10}
+
+
+func petal_tint(i: int, state: String) -> Color:
+	if boss_data == null or i < 0 or i >= boss_data.petals.size():
+		return Color(0, 0, 0, 0)
+	var col: Color = boss_data.petals[i].color
+	if state == "withered":
+		col = Color(0.55, 0.55, 0.50)
+	col.a = float(PETAL_TINT_ALPHA.get(state, 0.1))
+	return col
+
+
+func _tint_petal(i: int, state: String) -> void:
+	if _view == null or i < 0 or i >= _view.petal_tints.size():
+		return
+	_view.petal_tints[i] = petal_tint(i, state)
+	_view.queue_redraw()
+
+
 # --- The Hollow Bloom's video --------------------------------------------------
 #
 # When her data names a background video and it is on this machine, it plays behind
@@ -864,6 +901,8 @@ func _build_video() -> bool:
 	_video.custom_minimum_size = VIDEO_RECT.size
 	_video.play()
 	_view.ground_alpha = VIDEO_GROUND_ALPHA
+	# Over the video the water round the flower is left out, so the video shows there.
+	_view.water_voids = false
 	_outline_hud()
 	return true
 

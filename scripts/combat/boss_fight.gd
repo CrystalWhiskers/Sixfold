@@ -359,24 +359,76 @@ static func make_map(arena: StringName = &"") -> MapData:
 	return m
 
 
-## The Withered Garden (the Hollow Bloom's arena): hedges where the Open Field has
-## rock, and still ponds no one can stand in. The crystals, her entry and every
-## crystal's ring of tiles are where they always are.
-const GARDEN_HEDGES := [
-	Vector2i(3, 6), Vector2i(4, 6), Vector2i(12, 6), Vector2i(13, 6),
-	Vector2i(6, 9), Vector2i(10, 9),
-	Vector2i(1, 13), Vector2i(2, 13), Vector2i(14, 13), Vector2i(15, 13),
-	Vector2i(6, 15), Vector2i(10, 15),
-	Vector2i(4, 20), Vector2i(5, 20), Vector2i(11, 20), Vector2i(12, 20),
+## The Blooming Garden (the Hollow Bloom's arena): the field itself is a flower — a
+## round heart round the Middle crystal, and six petals reaching out from it: up to
+## her entry, down to the Central crystal, and two to each side, the lower pair
+## through the Left and Right crystals. Everything outside the petals is open water
+## (void) no one can stand in. Petal k matches her petal k, so each lights up in its
+## own colour when she grows that power.
+const FLOWER_HEART := Vector2(8.0, 12.5)
+const FLOWER_HEART_RADIUS := 3.3
+## Where each petal points, clockwise from the top (matching her own six petal slots).
+const FLOWER_TIPS := [
+	Vector2(8.0, -1.0), Vector2(16.5, 4.5), Vector2(16.0, 20.5),
+	Vector2(8.0, 26.5), Vector2(0.0, 20.5), Vector2(-0.5, 4.5),
 ]
-const GARDEN_PONDS := [
-	Vector2i(8, 7), Vector2i(7, 18), Vector2i(9, 18), Vector2i(0, 23), Vector2i(16, 23),
-]
+const FLOWER_NONE := -2
+const FLOWER_HEART_ID := -1
+
+
+static func flower_petal_of(c: Vector2i) -> int:
+	## Which part of the flower a tile is: FLOWER_HEART_ID for the heart, 0..5 for a
+	## petal, FLOWER_NONE for the water round it.
+	var p := Vector2(c)
+	if p.distance_to(FLOWER_HEART) <= FLOWER_HEART_RADIUS:
+		return FLOWER_HEART_ID
+	for i in FLOWER_TIPS.size():
+		var axis: Vector2 = FLOWER_TIPS[i] - FLOWER_HEART
+		var length := axis.length()
+		var d := axis / length
+		var rel := p - FLOWER_HEART
+		var along := rel.dot(d)
+		if along < 0.0 or along > length + 0.6:
+			continue
+		# A teardrop: narrow at the heart, widest a little past halfway, pointed tip.
+		var u := clampf(along / length, 0.0, 1.0)
+		var width := 2.1 * pow(sin(u * PI), 0.8) + 0.7
+		if absf(rel.dot(Vector2(-d.y, d.x))) <= width:
+			return i
+	return FLOWER_NONE
+
+
+static func flower_outline(i: int) -> PackedVector2Array:
+	## Petal `i` as a smooth teardrop, in tile units with (0, 0) the top-left corner
+	## of the board, drawn half a tile wider than the tiles it covers so the shape
+	## wraps them. For the view only: what is walkable is flower_petal_of().
+	var axis: Vector2 = FLOWER_TIPS[i] - FLOWER_HEART
+	var length := axis.length()
+	var d := axis / length
+	var side := Vector2(-d.y, d.x)
+	var origin := FLOWER_HEART + Vector2(0.5, 0.5)
+	var reach := length + 1.0
+	var pts := PackedVector2Array()
+	var steps := 18
+	for k in steps + 1:
+		var u := float(k) / float(steps)
+		pts.append(origin + d * (u * reach) + side * _outline_width(u, reach / length))
+	for k in range(steps - 1, -1, -1):
+		var u := float(k) / float(steps)
+		pts.append(origin + d * (u * reach) - side * _outline_width(u, reach / length))
+	return pts
+
+
+static func _outline_width(u: float, stretch: float) -> float:
+	## Half the petal's drawn width `u` of the way out: the walkable teardrop's width
+	## plus half a tile, closing to a point over the last sixth.
+	var walk := 2.1 * pow(sin(minf(u * stretch, 1.0) * PI), 0.8) + 0.7
+	return (walk + 0.45) * minf(1.0, (1.0 - u) * 6.0)
 
 
 static func _make_garden(m: MapData) -> MapData:
 	m.id = &"boss_garden"
-	m.display_name = "The Withered Garden"
+	m.display_name = "The Blooming Garden"
 	m.width = WIDTH
 	m.height = HEIGHT
 	m.has_neutral = false
@@ -385,16 +437,10 @@ static func _make_garden(m: MapData) -> MapData:
 	for y in HEIGHT:
 		var row := ""
 		for x in WIDTH:
-			var c := Vector2i(x, y)
-			if GARDEN_HEDGES.has(c):
-				row += MapData.WALL
-			elif GARDEN_PONDS.has(c):
-				row += MapData.VOID
-			else:
-				row += MapData.OPEN
+			row += MapData.VOID if flower_petal_of(Vector2i(x, y)) == FLOWER_NONE else MapData.OPEN
 		rows.append(row)
 	m.rows = rows
-	m.note = "A withered garden: hedges for cover and still ponds no one can cross."
+	m.note = "A field shaped like a flower: a round heart and six petals, with water all round."
 	return m
 
 

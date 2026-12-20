@@ -50,9 +50,9 @@ func _initialize() -> void:
 	var b: BossData = src.duplicate(true)
 	b.id = &"hollow_bloom"
 	b.display_name = "The Hollow Bloom"
-	b.title = "Root of the Withered Garden"
+	b.title = "Heart of the Blooming Garden"
 	b.note = "A vast flower gone hollow at the heart, rooted where the crystals stand. As the fight wears on she unfurls six petals, each a new power — and each grows a bud on the field. Cut a bud down and its petal withers."
-	b.accent = Color(0.62, 0.42, 0.85)
+	b.accent = Color(0.86, 0.12, 0.16)
 	b.minion_name = "Sprout"
 	for i in b.phases.size():
 		var ph: BossPhase = b.phases[i]
@@ -66,7 +66,7 @@ func _initialize() -> void:
 	b.petals = _petals()
 	b.bud_min_range = 4
 	b.bud_max_range = 8
-	# She fights in her own arena, the Withered Garden.
+	# She fights in her own arena, the Blooming Garden: a field shaped like a flower.
 	b.arena = &"garden"
 	# Her video and its song (the Flower Boss video, kept on this machine only:
 	# audio/boss/ is never committed). The song is 80 BPM in 3:12 cycles of 256 beats;
@@ -151,19 +151,21 @@ func _petal(id: StringName, name: String, kind: BossPetal.Kind, note: String, co
 
 func _petals() -> Array[BossPetal]:
 	var K := BossPetal.Kind
+	# In the order she grows them, and clockwise from the top round her heart (and round
+	# her flower field): aqua, purple, green, orange, yellow, blue.
 	var out: Array[BossPetal] = [
 		_petal(&"gale", "Gale Petal", K.GALE, "she attacks 35% faster",
-			Color(0.65, 0.90, 0.95), 0.35, 0.95),
-		_petal(&"thorn", "Thorn Petal", K.THORN, "melee blows on her hurt the striker for 25%",
-			Color(0.45, 0.75, 0.35), 0.25, 0.82),
-		_petal(&"ember", "Ember Petal", K.EMBER, "her ordinary blows leave the ground burning",
-			Color(0.98, 0.55, 0.25), 0.5, 0.68),
+			Color(0.30, 0.92, 0.90), 0.35, 0.95),
 		_petal(&"mirror", "Mirror Petal", K.MIRROR, "ranged blows on her come back at the shooter for 25%",
-			Color(0.80, 0.80, 0.95), 0.25, 0.52),
+			Color(0.66, 0.36, 0.92), 0.25, 0.82),
+		_petal(&"thorn", "Thorn Petal", K.THORN, "melee blows on her hurt the striker for 25%",
+			Color(0.36, 0.82, 0.30), 0.25, 0.68),
+		_petal(&"ember", "Ember Petal", K.EMBER, "her ordinary blows leave the ground burning",
+			Color(1.00, 0.55, 0.15), 0.5, 0.52),
 		_petal(&"pollen", "Pollen Petal", K.POLLEN, "four seedlings sprout round her every 14 seconds",
-			Color(0.95, 0.85, 0.35), 4.0, 0.36),
+			Color(1.00, 0.90, 0.25), 4.0, 0.36),
 		_petal(&"root", "Root Petal", K.ROOT, "she regenerates while she stands still",
-			Color(0.55, 0.35, 0.25), 0.001, 0.20),
+			Color(0.25, 0.45, 1.00), 0.001, 0.20),
 	]
 	out[4].period = 14.0
 	return out
