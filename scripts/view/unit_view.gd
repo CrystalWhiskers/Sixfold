@@ -980,7 +980,7 @@ func _draw_bloom() -> void:
 		var col: Color
 		var reach := 0.9
 		if st.is_empty():
-			col = Color(0.42, 0.22, 0.24, 0.55)  # not yet grown: a dim red bud of a petal
+			col = Color(0.62, 0.48, 0.20, 0.60)  # not yet grown: a dim golden bud of a petal
 			reach = 0.55
 		elif String(st[1]) == "withered":
 			col = Color(0.35, 0.33, 0.30, 0.8)
@@ -1003,14 +1003,25 @@ func _draw_bloom() -> void:
 			var width := sin(u * PI) * 0.34 * (0.6 + 0.4 * u)
 			pts.append(dir * h * along - side * h * width)
 		draw_colored_polygon(pts, col)
-		draw_polyline(pts, Color(col.darkened(0.45), 0.8 * alpha), 1.2)
+		# Every petal edged in gold.
+		var edge := pts.duplicate()
+		edge.append(pts[0])
+		draw_polyline(edge, Color(1.0, 0.82, 0.30, 0.9 * alpha), maxf(h * 0.035, 1.4), true)
 	# The hollow heart.
-	# She is red: a scarlet rim round a heart that darkens to deep crimson by her last phase.
+	# She is red and gold: a gilded rim and a crown of golden stamens round a red heart
+	# that darkens to deep crimson by her last phase, with a golden glow at its core.
 	var heart := Color(0.55, 0.06, 0.10, alpha).lerp(Color(0.22, 0.0, 0.03, alpha), float(ph) / 3.0)
-	draw_circle(Vector2.ZERO, h * 0.36, Color(0.92, 0.16, 0.20, 0.95 * alpha))
-	draw_circle(Vector2.ZERO, h * 0.30, heart)
 	var glow := 0.5 + 0.5 * sin(t * 2.5)
-	draw_circle(Vector2.ZERO, h * 0.12, Color(1.0, 0.45, 0.40, (0.35 + 0.4 * glow) * alpha))
+	draw_circle(Vector2.ZERO, h * 0.46, Color(1.0, 0.78, 0.25, (0.18 + 0.12 * glow) * alpha))
+	draw_circle(Vector2.ZERO, h * 0.38, Color(0.95, 0.72, 0.22, 0.98 * alpha))
+	draw_arc(Vector2.ZERO, h * 0.38, 0.0, TAU, 32, Color(1.0, 0.92, 0.60, alpha), maxf(h * 0.03, 1.2), true)
+	draw_circle(Vector2.ZERO, h * 0.30, heart)
+	for k in 12:
+		var sa := TAU * float(k) / 12.0 + t * 0.4
+		var sd := Vector2(cos(sa), sin(sa))
+		draw_line(sd * h * 0.12, sd * h * 0.25, Color(1.0, 0.80, 0.30, 0.9 * alpha), maxf(h * 0.025, 1.0))
+		draw_circle(sd * h * 0.26, h * 0.035, Color(1.0, 0.90, 0.45, alpha))
+	draw_circle(Vector2.ZERO, h * 0.12, Color(1.0, 0.82, 0.35, (0.55 + 0.4 * glow) * alpha))
 	if held != HELD_NONE:
 		draw_arc(Vector2.ZERO, h * 1.05, 0.0, TAU, 32, Color(0.60, 0.82, 0.95, 0.9 * alpha), 2.0)
 	if flash > 0.0:
