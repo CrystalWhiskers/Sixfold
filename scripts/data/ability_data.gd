@@ -30,6 +30,7 @@ enum Kind {
 	MEND,
 	FUSE,
 	BANNER,
+	HOOK,
 }
 
 @export var id: StringName = &""
@@ -427,16 +428,23 @@ enum Kind {
 @export var flee_radius: int = 2
 
 @export_group("Banner")
-## The bearer raises a banner: while it carries it, allies (itself included) within
-## `banner_radius` tiles resist `banner_resist` (+`banner_resist_per_tier` a tier past
-## the first) of all damage and walk `banner_move` faster. Its next blow on an enemy
-## plants the banner where it stands, and the planted one keeps the same aura round
-## that tile for `banner_seconds`; the next full bar raises a new one.
+## A full bar plants a banner on the bearer's tile for `banner_seconds`: allies within
+## `banner_radius` tiles of it resist `banner_resist` (+`banner_resist_per_tier` a tier
+## past the first) of all damage and walk `banner_move` faster. One banner at a time.
 @export var banner_radius: int = 2
 @export var banner_resist: float = 0.15
 @export var banner_resist_per_tier: float = 0.02
 @export var banner_move: float = 0.20
 @export var banner_seconds: float = 10.0
+
+@export_group("Hook")
+## A full bar throws a chain at the furthest enemy within `hook_range` tiles (Chebyshev)
+## and drags it to a free tile beside the thrower: `hook_attack_multiple` times its
+## attack as damage, and a stun of `hook_stun` (+`hook_stun_per_tier` a tier past the first).
+@export var hook_range: int = 4
+@export var hook_attack_multiple: float = 1.5
+@export var hook_stun: float = 0.6
+@export var hook_stun_per_tier: float = 0.1
 
 @export_group("Mana aura")
 @export var mana_aura_radius: int = 1

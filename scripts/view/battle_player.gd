@@ -695,6 +695,19 @@ func _apply(e: Dictionary) -> void:
 			_view.flash_cells([e.from, e.to], Color(0.52, 0.82, 0.88, 0.55), 0.45)
 			_view.spawn_label(_view.cell_to_pos(e.to), "THROUGH",
 				Color(0.62, 0.90, 0.94))
+		"hook":
+			# The chain goes out to where the victim stood, and the victim is reeled in
+			# along it in a straight, unhurried slide.
+			_view.effects().streak(_view.cell_to_pos(e.cell), _view.cell_to_pos(e.from),
+				AbilityFx.color_for(&"gaff_hook"), _fx_life(0.35))
+			_moves[int(e.target_uid)] = {
+				from = _board(e.from),
+				to = _board(e.to),
+				start = _clock,
+				duration = maxf(float(e.get("duration", 0.25)) / maxf(speed, 0.01), 0.01),
+				linear = true,
+			}
+			_view.spawn_label(_view.cell_to_pos(e.to), "HOOKED!", AbilityFx.color_for(&"gaff_hook"))
 		"blink":
 			_view.effects().streak(_view.cell_to_pos(e.from), _view.cell_to_pos(e.to),
 				AbilityFx.color_for(&"shadowstep"), _fx_life(0.35))

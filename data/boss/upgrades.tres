@@ -231,6 +231,27 @@ levels = {
 "u.mana_per_charge*": 1.6,
 "u.repair_per_second*": 3.0
 }],
+&"grappler": [{
+"a.hook_attack_multiple": 1.8,
+"a.hook_range": 4,
+"a.hook_stun": 0.7
+}, {
+"a.hook_attack_multiple": 2.1,
+"a.hook_range": 5,
+"a.hook_stun": 0.8
+}, {
+"a.hook_attack_multiple": 2.4,
+"a.hook_range": 5,
+"a.hook_stun": 0.9
+}, {
+"a.hook_attack_multiple": 2.7,
+"a.hook_range": 6,
+"a.hook_stun": 1.0
+}, {
+"a.hook_attack_multiple": 3.5,
+"a.hook_range": 7,
+"a.hook_stun": 1.4
+}],
 &"herald": [{
 "a.aura_percent_per_tier": 0.13,
 "a.aura_radius": 1,

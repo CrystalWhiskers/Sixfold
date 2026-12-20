@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="UnitData" format=3]
+
+[ext_resource type="Resource" path="res://data/abilities/gaff_hook.tres" id="1_vm5ci"]
+[ext_resource type="Resource" path="res://data/units/grappler_t6.tres" id="2_8viyn"]
+[ext_resource type="Script" path="res://scripts/data/unit_data.gd" id="3_pqcmh"]
+[ext_resource type="Texture2D" path="res://assets/portraits/placeholder.png" id="4_cc5mn"]
+
+[resource]
+script = ExtResource("3_pqcmh")
+id = &"grappler"
+display_name = "Grappler V"
+tier = 5
+max_hp = 3200.0
+attack_damage = 240.0
+attack_speed = 0.8
+move_time = 1.12
+sight_range = 5
+ability = ExtResource("1_vm5ci")
+mana_per_attack = 40.0
+next_tier = ExtResource("2_8viyn")
+note = "A brawler with a chain and a hook. When its bar fills it throws the hook at the furthest enemy it can reach and drags it all the way back to stand beside it, stunned for a moment and taking a heavy hit. Archers, casters and anything hiding behind a wall of bodies end up in the front line. It cannot hook a boss, a crystal or anything rooted to the ground, and with nothing worth pulling the bar waits."
+sprite = ExtResource("4_cc5mn")
+accent = Color(0.4, 0.56, 0.64, 1)

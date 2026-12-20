@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="AbilityData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/ability_data.gd" id="1_rm3hg"]
+
+[resource]
+script = ExtResource("1_rm3hg")
+id = &"gaff_hook"
+display_name = "Gaff Hook"
+description = "Throws a hook at the furthest enemy within 4 tiles and drags it to a free tile beside the Grappler: 150% of its attack as damage, and a 0.6 second stun, +0.1 second a tier. Bosses, crystals and rooted units cannot be pulled."
+kind = 27
+cast_time = 0.35

@@ -1395,6 +1395,8 @@ func _resolve_ability(u: UnitInstance) -> void:
 			_resolve_aura(u, ab)
 		AbilityData.Kind.BANNER:
 			_resolve_banner(u, ab)
+		AbilityData.Kind.HOOK:
+			_resolve_hook(u, ab)
 		AbilityData.Kind.REVIVE, AbilityData.Kind.MEND:
 			_emit("ability", {uid = u.uid, ability = ab.id, kind = ab.kind,
 				cell = u.cell, wasted = true})
@@ -1613,6 +1615,103 @@ func _banner_cover(want: Dictionary, centre: Vector2i, radius: int, team: int,
 			continue
 		var had: Vector2 = want.get(ally.uid, Vector2.ZERO)
 		want[ally.uid] = Vector2(maxf(had.x, resist), maxf(had.y, move))
+
+
+# ---------------------------------------------------------------------- hooks --
+#
+# The Grappler's Gaff Hook. When its bar fills it throws a chain at the enemy it can
+# reach that is furthest from it, and drags that enemy back to a free tile right next
+# to itself: a hit, a short stun, and a backliner now standing in the front line. It
+# cannot hook what cannot be moved (a boss, a crystal, anything rooted), something
+# already next to it, or something it cannot see. With nothing worth hooking the bar
+# simply waits.
+
+## How long the view takes to reel the victim in.
+const HOOK_PULL_TIME := 0.25
+
+
+static func hook_damage_of(u: UnitInstance, ab: AbilityData) -> float:
+	return u.stat(StatModifier.Stat.ATTACK_DAMAGE) * ab.hook_attack_multiple
+
+
+static func hook_stun_of(u: UnitInstance, ab: AbilityData) -> float:
+	return ab.hook_stun + ab.hook_stun_per_tier * float(maxi(u.data.tier, 1) - 1)
+
+
+static func _chebyshev(a: Vector2i, b: Vector2i) -> int:
+	return maxi(absi(a.x - b.x), absi(a.y - b.y))
+
+
+func _hookable(u: UnitInstance, v: UnitInstance) -> bool:
+	return (v != null and v.is_alive() and v.team != u.team and not v.boss
+		and not v.structure and v.data.can_move and not v.is_hidden()
+		and not v.is_invulnerable() and not v.is_lit() and not v.is_possessed())
+
+
+## The free tile the victim lands on: as close to the Grappler as there is room for,
+## and of those the one nearest where the victim was. Vector2i(-1, -1) for none.
+func _hook_landing(u: UnitInstance, v: UnitInstance) -> Vector2i:
+	var dist := _chebyshev(u.cell, v.cell)
+	for ring in range(1, dist):
+		var best := Vector2i(-1, -1)
+		var best_d := 1 << 30
+		for dy in range(-ring, ring + 1):
+			for dx in range(-ring, ring + 1):
+				if maxi(absi(dx), absi(dy)) != ring:
+					continue
+				var c := u.cell + Vector2i(dx, dy)
+				if not board.is_empty(c):
+					continue
+				var d := (c - v.cell).length_squared()
+				if d < best_d:
+					best_d = d
+					best = c
+		if best.x >= 0:
+			return best
+	return Vector2i(-1, -1)
+
+
+## Who the hook goes for: the furthest hookable enemy within reach that can actually
+## be brought closer. Null when there is nobody, which keeps the bar waiting.
+func hook_target(u: UnitInstance, ab: AbilityData) -> UnitInstance:
+	var pick: UnitInstance = null
+	var far := 1
+	for v in board.units_in_box(u.cell, ab.hook_range):
+		if not _hookable(u, v):
+			continue
+		var d := _chebyshev(u.cell, v.cell)
+		if d <= 1:
+			continue
+		if d > far or (d == far and pick != null and v.uid < pick.uid):
+			if _hook_landing(u, v).x < 0:
+				continue
+			pick = v
+			far = d
+	return pick
+
+
+func _resolve_hook(u: UnitInstance, ab: AbilityData) -> void:
+	var v := hook_target(u, ab)
+	if v == null:
+		_emit("ability", {uid = u.uid, ability = ab.id, kind = ab.kind,
+			cell = u.cell, wasted = true})
+		return
+	var from := v.cell
+	var to := _hook_landing(u, v)
+	board.move_unit(v, to)
+	v.move_from = from
+	v.state = UnitInstance.State.IDLE
+	v.state_timer = 0.0
+	_emit("ability", {uid = u.uid, ability = ab.id, kind = ab.kind,
+		cell = u.cell, target_cell = from})
+	_emit("hook", {uid = u.uid, target_uid = v.uid, cell = u.cell, from = from, to = to,
+		duration = HOOK_PULL_TIME})
+	var secs := hook_stun_of(u, ab)
+	if secs > 0.0:
+		v.stun_left = maxf(v.stun_left, secs * v.hold_scale)
+		_emit("stun", {uid = v.uid, cell = v.cell, seconds = secs})
+	# Damage last: it can kill, and a dead unit should not be handed a stun.
+	_damage(v, hook_damage_of(u, ab), u, true)
 
 
 func _resolve_burst_heal(u: UnitInstance, ab: AbilityData) -> void:
@@ -2694,6 +2793,9 @@ func can_cast(u: UnitInstance) -> bool:
 		return false
 	if ab.kind == AbilityData.Kind.BANNER and has_banner_up(u):
 		# One banner at a time: the bar waits until its planted one comes down.
+		return false
+	if ab.kind == AbilityData.Kind.HOOK and hook_target(u, ab) == null:
+		# Nobody worth dragging in: the bar waits rather than wasting the throw.
 		return false
 	if ab.kind == AbilityData.Kind.MEND:
 		# A passive with no bar. A Wellspring's pool can still push mana into it,

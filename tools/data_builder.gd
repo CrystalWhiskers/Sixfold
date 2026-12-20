@@ -892,6 +892,13 @@ const UNIT_TABLE := [
 		ability = &"rally_banner", mana = 25.0,
 		note = "Thick and nearly harmless with its own hands. When its bar fills it plants a banner where it stands, and everyone of yours around that flag shrugs off part of every blow and walks faster for as long as it flies.",
 	},
+	{
+		id = &"grappler", name = "Grappler", hp = 200.0, dmg = 15.0, spd = 0.8,
+		move = 0.70, range = "MELEE", sight = 5, type = "MELEE",
+		accent = Color(0.40, 0.56, 0.64),
+		ability = &"gaff_hook", mana = 40.0,
+		note = "A brawler with a chain and a hook. When its bar fills it throws the hook at the furthest enemy it can reach and drags it all the way back to stand beside it, stunned for a moment and taking a heavy hit. Archers, casters and anything hiding behind a wall of bodies end up in the front line. It cannot hook a boss, a crystal or anything rooted to the ground, and with nothing worth pulling the bar waits.",
+	},
 ]
 
 const ABILITY_TABLE := [
@@ -1096,6 +1103,11 @@ const ABILITY_TABLE := [
 		banner_radius = 2, banner_resist = 0.15, banner_resist_per_tier = 0.02,
 		banner_move = 0.20, banner_seconds = 10.0,
 	},
+	{
+		id = &"gaff_hook", name = "Gaff Hook", kind = "HOOK", cast_time = 0.35,
+		desc = "Throws a hook at the furthest enemy within 4 tiles and drags it to a free tile beside the Grappler: 150% of its attack as damage, and a 0.6 second stun, +0.1 second a tier. Bosses, crystals and rooted units cannot be pulled.",
+		hook_range = 4, hook_attack_multiple = 1.5, hook_stun = 0.6, hook_stun_per_tier = 0.1,
+	},
 ]
 
 const BUFF_TABLE = [
@@ -1194,6 +1206,9 @@ const BUFF_TABLE = [
 		unit = &"bannerman", stat_a = "MAX_HP", stat_b = "RESIST", two = true,
 		flat_b = true,
 		b = Vector2(0.50, 0.05), s = Vector2(1.00, 0.10), g = Vector2(2.00, 0.20)},
+	{id = &"undertow", name = "Undertow", kind = "STAT", weight = 1.0,
+		unit = &"grappler", stat_a = "MAX_HP", stat_b = "ATTACK_DAMAGE", two = true,
+		b = Vector2(0.30, 0.30), s = Vector2(0.60, 0.60), g = Vector2(1.0, 1.0)},
 	{id = &"retaliation", name = "Retaliation", kind = "STAT", weight = 1.0,
 		unit = &"aegis", stat_a = "MAX_HP", stat_b = "RESIST", two = true,
 		flat_b = true,
@@ -1549,7 +1564,8 @@ func _make_abilities(only := {}) -> Dictionary:
 				"mend_percent", "mend_interval", "mend_melee_mult",
 				"blast_attack_multiple", "blast_radius", "flee_radius",
 				"banner_radius", "banner_resist", "banner_resist_per_tier", "banner_move",
-				"banner_seconds"]:
+				"banner_seconds",
+				"hook_range", "hook_attack_multiple", "hook_stun", "hook_stun_per_tier"]:
 			if row.has(key):
 				a.set(key, row[key])
 		if row.has("fuse_seconds_by_tier"):

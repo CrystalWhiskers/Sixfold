@@ -54,6 +54,7 @@ const GLYPHS := {
 	&"triage": ["plus", Color(0.96, 0.86, 0.62)],
 	&"overflow": ["mana", Color(0.46, 0.72, 1.00)],
 	&"rally_banner": ["banner", Color(0.95, 0.80, 0.35)],
+	&"gaff_hook": ["hook", Color(0.62, 0.78, 0.86)],
 }
 
 ## The fallback for an ability nobody gave an icon: by kind, so a new ability still
@@ -86,6 +87,7 @@ const KIND_GLYPHS := {
 	AbilityData.Kind.MEND: "plus",
 	AbilityData.Kind.FUSE: "bomb",
 	AbilityData.Kind.BANNER: "banner",
+	AbilityData.Kind.HOOK: "hook",
 }
 
 ## Every shape _draw_shape knows how to draw. The tests hold the tables above to it.
@@ -93,7 +95,7 @@ const SHAPES := [
 	"shield", "spear", "chevrons", "droplet", "snowflake", "flame", "axe", "dagger",
 	"horn", "wings", "plus", "sparkle", "tower", "gear", "ram", "eye", "mirror",
 	"banner", "skull", "fangs", "pick", "brick", "crosshair", "siphon", "spiral",
-	"heart", "bomb", "mana", "star",
+	"heart", "bomb", "mana", "star", "hook",
 ]
 
 const GLYPH_LIFE := 0.95
@@ -476,6 +478,18 @@ func _draw_shape(shape: String, col: Color, fade: float, r: float) -> void:
 			_poly(PackedVector2Array([Vector2(-0.5, -0.82), Vector2(0.85, -0.55),
 				Vector2(-0.5, -0.1)]), col, fade, r)
 			_dot(Vector2(0.3, 0.45), 0.13, col, fade, r)
+		"hook":
+			# A gaff: a length of chain coming down into a barbed J.
+			_stroke(PackedVector2Array([Vector2(0.15, -0.9), Vector2(0.15, 0.3)]),
+				Color(0.70, 0.72, 0.76, fade), fade, r, 0.14)
+			var j := PackedVector2Array()
+			for k in 10:
+				var a := PI * float(k) / 9.0
+				j.append(Vector2(-0.2 + cos(a) * 0.35, 0.3 + sin(a) * 0.45))
+			_stroke(j, col, fade, r, 0.16)
+			_poly(PackedVector2Array([Vector2(-0.55, 0.3), Vector2(-0.72, 0.0),
+				Vector2(-0.38, 0.12)]), col, fade, r)
+			draw_circle(Vector2(0.15, -0.9), 0.12, Color(0.70, 0.72, 0.76, fade))
 		"skull":
 			_dot(Vector2(0.0, -0.15), 0.62, col, fade, r)
 			_poly(PackedVector2Array([Vector2(-0.35, 0.3), Vector2(0.35, 0.3),

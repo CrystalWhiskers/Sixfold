@@ -227,6 +227,10 @@ func _upgrades() -> BossUpgrades:
 		&"bannerman": _lv({"a.banner_resist": [0.18, 0.21, 0.24, 0.27, 0.35],
 			"a.banner_radius": [2, 2, 3, 3, 4],
 			"a.banner_seconds": [12.0, 14.0, 16.0, 18.0, 25.0]}),
+		# Gaff Hook: a longer chain, a harder yank, a longer daze.
+		&"grappler": _lv({"a.hook_range": [4, 5, 5, 6, 7],
+			"a.hook_attack_multiple": [1.8, 2.1, 2.4, 2.7, 3.5],
+			"a.hook_stun": [0.7, 0.8, 0.9, 1.0, 1.4]}),
 		&"powderkeg": _lv({"a.blast_radius": [1, 2, 2, 2, 3],
 			"a.blast_attack_multiple": [5.5, 6.0, 6.5, 7.0, 9.0],
 			"u.move_time*": [0.95, 0.9, 0.85, 0.8, 0.7]}),

@@ -216,6 +216,7 @@ func _initialize() -> void:
 	_test_boss_polish()
 	_test_every_ability_has_an_icon()
 	_test_bannerman()
+	_test_grappler()
 	_test_attack_range_preview()
 	_test_hollow_bloom()
 	_test_fast_pathfinder_matches()
@@ -15727,6 +15728,61 @@ func _test_bannerman() -> void:
 		colours != null and colours.unit_id == &"bannerman"
 		and is_equal_approx(colours.bronze.x, 0.5) and is_equal_approx(colours.gold.x, 2.0)
 		and is_equal_approx(colours.bronze.y, 0.05) and is_equal_approx(colours.gold.y, 0.20))
+
+
+func _test_grappler() -> void:
+	_section("The Grappler hooks the furthest enemy it can reach and drags it in")
+	var gp := _find("grappler")
+	_check("the Grappler is in the roster with its hook",
+		gp != null and gp.ability != null and gp.ability.kind == AbilityData.Kind.HOOK)
+	if gp == null:
+		return
+	BoardModel.reset_map()
+	var board := BoardModel.new()
+	var me := UnitInstance.create(gp, BoardModel.TEAM_A)
+	var near := UnitInstance.create(_find("warden"), BoardModel.TEAM_B)
+	var back := UnitInstance.create(_find("archer"), BoardModel.TEAM_B)
+	var too_far := UnitInstance.create(_find("archer"), BoardModel.TEAM_B)
+	board.force_place(me, Vector2i(2, 7))
+	board.force_place(near, Vector2i(2, 6))
+	board.force_place(back, Vector2i(2, 3))
+	board.force_place(too_far, Vector2i(5, 0))
+	var sim := CombatSim.new()
+	sim.crit_chance = 0.0
+	sim.setup(board, 3)
+	var ab := gp.ability
+	_check("it goes for the furthest enemy in reach, not the one in its face",
+		sim.hook_target(me, ab) == back)
+	var hp0 := back.current_hp
+	sim._resolve_hook(me, ab)
+	_check("the victim is dragged to a tile right beside the Grappler",
+		maxi(absi(back.cell.x - me.cell.x), absi(back.cell.y - me.cell.y)) == 1,
+		"now at %s" % back.cell)
+	_check("and arrives stunned and hurt", back.stun_left > 0.0 and back.current_hp < hp0,
+		"stun %.2f, hp %.0f -> %.0f" % [back.stun_left, hp0, back.current_hp])
+	_check("the view is told where it came from and where it went",
+		not _kind_events(sim, "hook").is_empty()
+		and Vector2i(_kind_events(sim, "hook")[0].from) == Vector2i(2, 3))
+	_check("an enemy out of reach is never picked", sim.hook_target(me, ab) != too_far)
+
+	# Nothing worth pulling: only an enemy already beside it, or one that cannot move.
+	var b2 := BoardModel.new()
+	var me2 := UnitInstance.create(gp, BoardModel.TEAM_A)
+	var adj := UnitInstance.create(_find("warden"), BoardModel.TEAM_B)
+	var bolted := UnitInstance.create(load("res://data/units/sentry_t1.tres") as UnitData, BoardModel.TEAM_B)
+	var big := UnitInstance.create(_find("warden"), BoardModel.TEAM_B)
+	big.boss = true
+	b2.force_place(me2, Vector2i(2, 7))
+	b2.force_place(adj, Vector2i(2, 6))
+	b2.force_place(bolted, Vector2i(2, 4))
+	b2.force_place(big, Vector2i(4, 4))
+	var sim2 := CombatSim.new()
+	sim2.setup(b2, 3)
+	me2.mana = 1.0e6
+	_check("it will not hook a boss, a rooted unit, or what is already beside it",
+		sim2.hook_target(me2, ab) == null)
+	_check("so a full bar waits instead of wasting the throw", not sim2.can_cast(me2))
+	BoardModel.reset_map()
 
 
 func _test_every_ability_has_an_icon() -> void:

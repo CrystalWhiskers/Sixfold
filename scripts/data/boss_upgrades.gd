@@ -27,7 +27,7 @@ const MAX_LEVEL := 5
 ## Ceilings for values carried on past Lv5, where an unbounded step would get silly:
 ## the Culverin's blast diamond and anyone's attack range.
 const LV10_CAPS := {"a.shell_arm": 5, "u.attack_range": 7, "a.banner_radius": 5,
-	"a.banner_resist": 0.6}
+	"a.banner_resist": 0.6, "a.hook_range": 9, "a.hook_stun": 2.0}
 
 
 ## The upgrade level at which each form arrives, in order (form 1 at the first number,
