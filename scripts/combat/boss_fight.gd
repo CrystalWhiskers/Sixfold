@@ -464,6 +464,35 @@ func boss_team() -> int:
 
 # --- Setting up ---------------------------------------------------------------
 
+## --- The ring layout (BossData.layout "ring", the Hollow Bloom's) ---------------
+## One Heart Crystal with all the health in the middle of the field and her beside it;
+## the army comes in from a ring all round them. Only the Central crystal exists (the
+## lane crystals are never placed), the fight starts "merged", and each Barracks
+## section's waves land on its own arc of the ring: Left the upper left, Right the
+## upper right, Middle the bottom.
+const RING_CRYSTAL_CELL := Vector2i(8, 13)
+const RING_BOSS_CELL := Vector2i(8, 10)
+const RING_CENTRE := Vector2(8.0, 12.5)
+## The middle of each section's arc, in degrees (0 = right, 90 = down), and how far
+## either side of it its slots spread.
+const RING_ARCS := [210.0, 90.0, 330.0]
+const RING_SPREAD := 55.0
+
+
+func is_ring() -> bool:
+	return data != null and data.layout == &"ring"
+
+
+func ring_home(section: int, slot: int) -> Vector2i:
+	## Where slot `slot` of Barracks section `section` comes in on the ring.
+	var n := maxi(barracks.slot_count() if barracks != null else 12, 1)
+	var t := (float(slot) + 0.5) / float(n) - 0.5
+	var deg: float = RING_ARCS[clampi(section, 0, 2)] + t * 2.0 * RING_SPREAD
+	var r := data.ring_radius if data != null else 8.0
+	var p := RING_CENTRE + Vector2(cos(deg_to_rad(deg)), sin(deg_to_rad(deg))) * r
+	return Vector2i(clampi(roundi(p.x), 0, WIDTH - 1), clampi(roundi(p.y), 0, HEIGHT - 1))
+
+
 func place_structures(board: BoardModel, boss_data: BossData) -> void:
 	## Puts the boss and the four crystals on a board whose map is make_map(). Call
 	## before CombatSim.setup().
@@ -482,7 +511,16 @@ func place_structures(board: BoardModel, boss_data: BossData) -> void:
 		var c := UnitInstance.create(cd, player_team())
 		c.structure = true
 		c.sealed = i == 3
-		board.force_place(c, CENTRAL_CELL if i == 3 else CRYSTAL_CELLS[i])
+		if is_ring():
+			if i == 3:
+				cd.display_name = "Heart Crystal"
+				c.sealed = false
+				board.force_place(c, RING_CRYSTAL_CELL)
+			else:
+				# No lane crystals in the ring: never on the field, and never rebuilt.
+				c.current_hp = 0.0
+		else:
+			board.force_place(c, CENTRAL_CELL if i == 3 else CRYSTAL_CELLS[i])
 		crystals.append(c)
 	var bd := UnitData.new()
 	bd.id = data.id
@@ -499,7 +537,7 @@ func place_structures(board: BoardModel, boss_data: BossData) -> void:
 	boss.boss = true
 	boss.percent_cap = data.percent_cap
 	boss.hold_scale = data.hold_scale
-	board.force_place(boss, BOSS_CELL)
+	board.force_place(boss, RING_BOSS_CELL if is_ring() else BOSS_CELL)
 
 
 func attach(p_sim: CombatSim, p_barracks: Barracks) -> void:
@@ -523,6 +561,9 @@ func start() -> void:
 	marked = {}
 	waves = 0
 	trial_next = data.trial_first
+	if is_ring():
+		merged = true
+		crystals[3].sealed = false
 	wave_left = data.wave_seconds
 	gap_left = _phase().gap if _phase() != null else 999.0
 	_apply_phase_mods()
@@ -1833,6 +1874,8 @@ func home_cell(zone: int, e: Dictionary) -> Vector2i:
 	## Where a unit from this Barracks slot would ideally stand: its slot laid out
 	## just in front of its crystal. After the merge every section packs in round
 	## the Central Crystal, nearest first, so the whole army lands in the centre.
+	if is_ring() and e.has("section"):
+		return ring_home(int(e.section), int(e.slot))
 	var off: Vector2i = barracks.slot_offset(int(e.slot)) if barracks != null else Vector2i.ZERO
 	if zone == 3:
 		return CENTRAL_CELL + off
@@ -1924,7 +1967,7 @@ func drop_unit(base: UnitData, cell: Vector2i) -> UnitInstance:
 	if at == Vector2i(-1, -1) or not sim.board.in_bounds(at):
 		return null
 	var before := sim._pending_units.size()
-	_spawn({data = base}, at, zone_of_cell(at))
+	_spawn({data = base}, at, 3 if is_ring() else zone_of_cell(at))
 	if sim._pending_units.size() == before:
 		return null
 	var u: UnitInstance = sim._pending_units.back()
@@ -2743,6 +2786,8 @@ func _tick_rebuilds() -> void:
 	## crystal_rebuild_fraction of its health. While it is down its section's waves
 	## go to the Central Crystal; once it stands again they come back to it, and —
 	## until the seal has lifted — so does the boss, in her fixed order.
+	if is_ring():
+		return
 	for i in 3:
 		var c := crystals[i]
 		if c.is_alive():

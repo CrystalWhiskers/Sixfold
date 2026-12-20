@@ -173,6 +173,10 @@ func _button(text: String, handler: Callable) -> Button:
 
 
 func _crystal_text() -> String:
+	if boss_data != null and boss_data.layout == &"ring" and _crystal_uids.size() > 3:
+		var heart := _crystal_uids[3]
+		return "Heart Crystal: " + ("BROKEN" if _crystal_down.has(heart)
+			else "%.0f" % float(_crystal_hp.get(heart, 0.0)))
 	var parts: PackedStringArray = []
 	for i in _crystal_uids.size():
 		var uid := _crystal_uids[i]
@@ -274,6 +278,9 @@ func _refresh_prep_hud() -> void:
 	_crystal_line.text = "Crystals: Left · Middle · Right %.0f each, Central %.0f (sealed until the three fall)" % [
 		boss_data.lane_crystal_hp, boss_data.central_crystal_hp]
 	_clock_line.text = "Every %.0fs each Barracks section sends a fresh copy of itself to its crystal." % boss_data.wave_seconds
+	if boss_data.layout == &"ring":
+		_crystal_line.text = "One Heart Crystal, %.0f health, in the middle — and she is right beside it." % boss_data.central_crystal_hp
+		_clock_line.text = "Every %.0fs each Barracks section sends a fresh copy of itself onto its arc of the ring round her." % boss_data.wave_seconds
 	_status.text = "Build your army in the Barracks — recruit, drag onto twins to merge, drill. Then Fight."
 	_enrage_line.text = ("No time limit  ·  she enrages from %s" % _mmss(boss_data.enrage_after)
 		if boss_data.enrage_every > 0.0 else "No time limit")

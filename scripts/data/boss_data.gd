@@ -178,6 +178,12 @@ extends Resource
 ## set, the blow of every wound-up move lands exactly on a beat. 0 for none.
 ## The arena she fights in: "" the Open Field, "garden" the Blooming Garden (a flower-shaped field).
 @export var arena: StringName = &""
+## How her field is laid out: "" three lane crystals and a sealed Central one, the
+## army coming in at the bottom; "ring" a single Heart Crystal (central_crystal_hp)
+## in the middle beside her, and the army coming in from a ring `ring_radius` tiles
+## round them.
+@export var layout: StringName = &""
+@export var ring_radius: float = 8.5
 @export var music_bpm: float = 0.0
 @export var music_offset: float = 0.0
 ## A video played behind her field, looped (tiles go see-through over it), and the song

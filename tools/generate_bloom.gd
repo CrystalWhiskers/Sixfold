@@ -82,6 +82,12 @@ func _initialize() -> void:
 	b.bud_max_range = 8
 	# She fights in her own arena, the Blooming Garden: a field shaped like a flower.
 	b.arena = &"garden"
+	# Laid out as a ring: one Heart Crystal with all the health in the heart of the
+	# flower, her beside it, and the army coming in from a ring round them both.
+	b.layout = &"ring"
+	b.ring_radius = 8.5
+	b.central_crystal_hp = 40000.0
+	b.central_hit_damage = 100.0
 	# Her video and its song (the Flower Boss video, kept on this machine only:
 	# audio/boss/ is never committed). The song is 80 BPM in 3:12 cycles of 256 beats;
 	# the sky breaks into dawn at 1:36 of each cycle (beat 128) until 2:24 (beat 192),

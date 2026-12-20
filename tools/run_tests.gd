@@ -15642,7 +15642,7 @@ func _test_heart_trial() -> void:
 	bf.stagger_left = 0.0
 	bf.trial_next = 0.0
 	bf._tick_trial()
-	var cr: UnitInstance = bf.crystals[0]
+	var cr: UnitInstance = bf.crystals[3]
 	var crystal0 := cr.current_hp
 	var boss_hp := bf.boss.stat(StatModifier.Stat.MAX_HP) * 0.5
 	bf.boss.current_hp = boss_hp

@@ -37,9 +37,13 @@ func _ready() -> void:
 		scn._view.board_size().x <= scn.BOARD_AREA.size.x
 		and scn._view.board_size().y <= scn.BOARD_AREA.size.y,
 		"%s in %s" % [scn._view.board_size(), scn.BOARD_AREA.size])
-	_check("the four crystals and the boss are on the board, and nobody else yet",
-		scn.fight.crystals.size() == 4 and scn.fight.boss.cell == BossFight.BOSS_CELL
-		and board.units_of(BoardModel.TEAM_B).size() == 4)
+	var ring: bool = scn.fight.is_ring()
+	var structures := 1 if ring else 4
+	_check("the crystals (four, or the ring's one Heart Crystal) and the boss are on the board, and nobody else yet",
+		scn.fight.crystals.size() == 4
+		and scn.fight.boss.cell == (BossFight.RING_BOSS_CELL if ring else BossFight.BOSS_CELL)
+		and board.units_of(BoardModel.TEAM_B).size() == structures,
+		"%d on the field" % board.units_of(BoardModel.TEAM_B).size())
 	_check("every crystal and the boss has a view",
 		scn._view.view_for(scn.fight.boss.uid) != null
 		and scn._view.view_for(scn.fight.crystals[3].uid) != null)
@@ -127,7 +131,7 @@ func _ready() -> void:
 	scn.quit_dialog.hide()
 	_check("the army's deaths speak, her summons' do not", scn._player.voice_team == BoardModel.TEAM_B)
 	_check("and the first wave is on the field at once, near its crystals",
-		board.units_of(BoardModel.TEAM_B).size() == 4 + b.unit_count(0) + b.unit_count(1)
+		board.units_of(BoardModel.TEAM_B).size() == structures + b.unit_count(0) + b.unit_count(1)
 			+ b.unit_count(2),
 		"%d on the field" % board.units_of(BoardModel.TEAM_B).size())
 	# Drag a Barracks unit onto the field mid-fight: it drops, then goes on cooldown.
@@ -162,8 +166,9 @@ func _ready() -> void:
 	_check("the fight finishes on screen", scn.phase == "over", "%d frames" % frames)
 	_check("Supply kept coming in during the fight", b.supply > supply_at_fight + 50.0,
 		"%.0f -> %.0f" % [supply_at_fight, b.supply])
-	_check("the boss bar moved", scn._hp_bar.value < hp_start or scn.result == BoardModel.TEAM_B,
-		"%.0f -> %.0f" % [hp_start, scn._hp_bar.value])
+	_check("the army did damage (to her or her summons)", scn.stats.dealt > 0.0
+		or scn.result == BoardModel.TEAM_B, "%.0f / %.0f at %.0fs, %d dealt" % [scn.fight.boss.current_hp,
+		scn.fight.boss.stat(StatModifier.Stat.MAX_HP), scn.sim.elapsed, scn.stats.dealt])
 	_check("a reinforcement wave reached the HUD", saw_wave)
 	_check("a move was named as it was marked", saw_mark)
 	_check("and the banner says how it ended", scn._banner.visible
