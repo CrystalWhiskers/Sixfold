@@ -13,6 +13,9 @@ const SOURCE := "res://data/boss/arbiter.tres"
 const OUT := "res://data/boss/hollow_bloom.tres"
 
 ## The Arbiter's move ids -> the Bloom's names for them.
+## Her moves that are shots with travel time rather than blows.
+const BOLT_MOVES := [&"longspear", &"crossed_blades", &"crimson_cross", &"blade_rain", &"blade_storm",
+	&"twin_fang_cross", &"thousand_cuts"]
 const MOVE_NAMES := {
 	&"crescent_sweep": "Vine Lash", &"falling_edge": "Root Spike", &"longspear": "Thornspear",
 	&"breach_dash": "Burrow Rush", &"crossed_blades": "Twin Vines", &"heaven_split": "Canopy Crash",
@@ -83,6 +86,12 @@ func _initialize() -> void:
 	b.trial_fail_crystal = 0.15
 	b.petals = _petals()
 	b.bud_min_range = 4
+	# She shoots: her basic attack is a shot with travel time, out to 5 tiles. Her
+	# petals come in a random order.
+	b.bolt_basic = true
+	b.bolt_range = 5
+	b.bolt_speed = 9.0
+	b.petal_random_order = true
 	b.bud_max_range = 8
 	# She fights in her own arena, the Blooming Garden: a field shaped like a flower.
 	b.arena = &"garden"
@@ -131,6 +140,12 @@ func _rename_moves(b: BossData) -> void:
 		seen[m] = true
 		if MOVE_NAMES.has(m.id):
 			m.display_name = MOVE_NAMES[m.id]
+		if BOLT_MOVES.has(m.id) and not [BossMove.Shape.DASH, BossMove.Shape.LEAP, BossMove.Shape.ONRUSH,
+				BossMove.Shape.STANCE, BossMove.Shape.RETREAT, BossMove.Shape.BLAZE,
+				BossMove.Shape.SUPPRESS].has(m.shape):
+			# Fired, not swung: her thorns fly out and take their time getting there.
+			m.bolt = true
+			m.bolt_speed = 7.0
 		if m.finisher != null:
 			all.append(m.finisher)
 
@@ -229,21 +244,22 @@ func _petal(id: StringName, name: String, kind: BossPetal.Kind, note: String, co
 
 func _petals() -> Array[BossPetal]:
 	var K := BossPetal.Kind
-	# In the order she grows them, and clockwise from the top round her heart (and round
-	# her flower field): aqua, purple, green, orange, yellow, blue.
+	# Round her heart (and round her flower field) clockwise from the top: aqua, purple,
+	# green, orange, yellow, blue. She grows them in a random order.
 	var out: Array[BossPetal] = [
-		_petal(&"gale", "Gale Petal", K.GALE, "she attacks 50% faster",
-			Color(0.30, 0.92, 0.90), 0.5, 0.95),
-		_petal(&"mirror", "Mirror Petal", K.MIRROR, "ranged blows on her come back at the shooter for 40%",
-			Color(0.66, 0.36, 0.92), 0.4, 0.82),
-		_petal(&"thorn", "Thorn Petal", K.THORN, "melee blows on her hurt the striker for 40%",
-			Color(0.36, 0.82, 0.30), 0.4, 0.68),
-		_petal(&"ember", "Ember Petal", K.EMBER, "her ordinary blows leave the ground burning for 5 seconds",
-			Color(1.00, 0.55, 0.15), 0.5, 0.52),
-		_petal(&"pollen", "Pollen Petal", K.POLLEN, "four seedlings sprout round her every 12 seconds",
-			Color(1.00, 0.90, 0.25), 4.0, 0.36),
-		_petal(&"root", "Root Petal", K.ROOT, "she regenerates 0.2% of her health a second while she stands still",
-			Color(0.25, 0.45, 1.00), 0.002, 0.20),
+		_petal(&"nova", "Nova Petal", K.NOVA, "every 8s, 12 piercing shots fly out all round her",
+			Color(0.30, 0.92, 0.90), 12.0, 0.95),
+		_petal(&"twin", "Twin Petal", K.MULTISHOT, "every projectile of hers comes in twos",
+			Color(0.66, 0.36, 0.92), 2.0, 0.82),
+		_petal(&"mend", "Mending Petal", K.MEND, "she heals 0.2% of her health every second",
+			Color(0.36, 0.82, 0.30), 0.002, 0.68),
+		_petal(&"burst", "Burst Petal", K.SPLASH, "her basic shots burst on landing (60% to all round)",
+			Color(1.00, 0.55, 0.15), 0.6, 0.52),
+		_petal(&"sniper", "Far-Shot Petal", K.SNIPER, "she keeps shooting at the army far from her",
+			Color(1.00, 0.90, 0.25), 0.7, 0.36),
+		_petal(&"frost", "Wilting Petal", K.AURA, "an aura round her hurts and slows (move and attack)",
+			Color(0.25, 0.45, 1.00), 0.35, 0.20),
 	]
-	out[4].period = 12.0
+	out[0].period = 8.0
+	out[4].period = 1.2
 	return out

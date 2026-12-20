@@ -13,6 +13,13 @@ enum Kind {
 	ROOT,    ## she regenerates `power` of her full health a second while she stands still
 	POLLEN,  ## a cluster of fodder every `period` seconds
 	GALE,    ## `power` more attack speed
+	# --- The Hollow Bloom's petals.
+	NOVA,      ## every `period` seconds, `power` piercing shots fly out all round her
+	MULTISHOT, ## every projectile of hers comes in twos
+	MEND,      ## she heals `power` of her full health a second, always
+	SPLASH,    ## her basic shots burst on landing: `power` of the blow to all round the target
+	SNIPER,    ## every `period` seconds a long shot at one of the army far from her, `power` of her attack
+	AURA,      ## every second, `power` of her attack to all within 2 tiles, and they are slowed
 }
 
 @export var id: StringName = &""

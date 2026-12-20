@@ -612,11 +612,13 @@ func spawn_damage(world: Vector2, amount: float, spell: bool, crit := false) -> 
 	queue_redraw()
 
 
-func spawn_shot(from: Vector2, to: Vector2, flight: float, spell: bool) -> void:
+func spawn_shot(from: Vector2, to: Vector2, flight: float, spell: bool,
+		tint := Color(0, 0, 0, 0), size := 1.0) -> void:
 	_shots.append({
 		from = from, to = to,
 		left = maxf(flight, 0.02), total = maxf(flight, 0.02),
-		color = COL_SHOT_SPELL if spell else COL_SHOT,
+		color = tint if tint.a > 0.0 else (COL_SHOT_SPELL if spell else COL_SHOT),
+		size = size,
 	})
 	set_process(true)
 	queue_redraw()
@@ -1097,9 +1099,14 @@ func _draw_shots() -> void:
 		var t: float = 1.0 - clampf(shot.left / shot.total, 0.0, 1.0)
 		var head: Vector2 = shot.from.lerp(shot.to, t)
 		var tail: Vector2 = shot.from.lerp(shot.to, maxf(t - 0.22, 0.0))
-		draw_line(tail, head, Color(shot.color, 0.35), 2.0)
-		draw_line(head.lerp(tail, 0.45), head, shot.color, 3.0)
-		draw_circle(head, 2.6, shot.color)
+		var sz: float = shot.get("size", 1.0)
+		draw_line(tail, head, Color(shot.color, 0.35), 2.0 * sz)
+		draw_line(head.lerp(tail, 0.45), head, shot.color, 3.0 * sz)
+		if sz > 1.0:
+			draw_circle(head, 2.6 * sz * 1.6, Color(shot.color, 0.30))
+		draw_circle(head, 2.6 * sz, shot.color)
+		if sz > 1.0:
+			draw_circle(head, 1.2 * sz, Color(1, 1, 1, 0.85))
 
 
 func _draw_beams() -> void:

@@ -94,8 +94,8 @@ retreat_summons = Array[ExtResource("1_yva6o")]([SubResource("Resource_ce5d6"), 
 
 [sub_resource type="Resource" id="Resource_pg0g7"]
 script = ExtResource("1_yva6o")
-id = &"bud_gale"
-display_name = "Gale Petal Bud"
+id = &"bud_nova"
+display_name = "Nova Petal Bud"
 max_hp = 2500.0
 attack_damage = 0.0
 can_move = false
@@ -104,19 +104,21 @@ accent = Color(0.3, 0.92, 0.9, 1)
 
 [sub_resource type="Resource" id="Resource_rk50r"]
 script = ExtResource("3_pqpjl")
-id = &"gale"
-display_name = "Gale Petal"
-note = "she attacks 50% faster"
+id = &"nova"
+display_name = "Nova Petal"
+kind = 6
+note = "every 8s, 12 piercing shots fly out all round her"
 color = Color(0.3, 0.92, 0.9, 1)
-power = 0.5
+power = 12.0
+period = 8.0
 bloom_at_hp = 0.95
 bloom_time = 96.0
 bud = SubResource("Resource_pg0g7")
 
 [sub_resource type="Resource" id="Resource_0ppox"]
 script = ExtResource("1_yva6o")
-id = &"bud_mirror"
-display_name = "Mirror Petal Bud"
+id = &"bud_twin"
+display_name = "Twin Petal Bud"
 max_hp = 2500.0
 attack_damage = 0.0
 can_move = false
@@ -125,20 +127,20 @@ accent = Color(0.66, 0.36, 0.92, 1)
 
 [sub_resource type="Resource" id="Resource_6o0k4"]
 script = ExtResource("3_pqpjl")
-id = &"mirror"
-display_name = "Mirror Petal"
-kind = 2
-note = "ranged blows on her come back at the shooter for 40%"
+id = &"twin"
+display_name = "Twin Petal"
+kind = 7
+note = "every projectile of hers comes in twos"
 color = Color(0.66, 0.36, 0.92, 1)
-power = 0.4
+power = 2.0
 bloom_at_hp = 0.82
 bloom_time = 288.0
 bud = SubResource("Resource_0ppox")
 
 [sub_resource type="Resource" id="Resource_l4vku"]
 script = ExtResource("1_yva6o")
-id = &"bud_thorn"
-display_name = "Thorn Petal Bud"
+id = &"bud_mend"
+display_name = "Mending Petal Bud"
 max_hp = 2500.0
 attack_damage = 0.0
 can_move = false
@@ -147,20 +149,20 @@ accent = Color(0.36, 0.82, 0.3, 1)
 
 [sub_resource type="Resource" id="Resource_1o5lr"]
 script = ExtResource("3_pqpjl")
-id = &"thorn"
-display_name = "Thorn Petal"
-kind = 1
-note = "melee blows on her hurt the striker for 40%"
+id = &"mend"
+display_name = "Mending Petal"
+kind = 8
+note = "she heals 0.2% of her health every second"
 color = Color(0.36, 0.82, 0.3, 1)
-power = 0.4
+power = 0.002
 bloom_at_hp = 0.68
 bloom_time = 480.0
 bud = SubResource("Resource_l4vku")
 
 [sub_resource type="Resource" id="Resource_fcmsh"]
 script = ExtResource("1_yva6o")
-id = &"bud_ember"
-display_name = "Ember Petal Bud"
+id = &"bud_burst"
+display_name = "Burst Petal Bud"
 max_hp = 2500.0
 attack_damage = 0.0
 can_move = false
@@ -169,20 +171,20 @@ accent = Color(1, 0.55, 0.15, 1)
 
 [sub_resource type="Resource" id="Resource_iv0h3"]
 script = ExtResource("3_pqpjl")
-id = &"ember"
-display_name = "Ember Petal"
-kind = 0
-note = "her ordinary blows leave the ground burning for 5 seconds"
+id = &"burst"
+display_name = "Burst Petal"
+kind = 9
+note = "her basic shots burst on landing (60% to all round)"
 color = Color(1, 0.55, 0.15, 1)
-power = 0.5
+power = 0.6
 bloom_at_hp = 0.52
 bloom_time = 672.0
 bud = SubResource("Resource_fcmsh")
 
 [sub_resource type="Resource" id="Resource_tjbtr"]
 script = ExtResource("1_yva6o")
-id = &"bud_pollen"
-display_name = "Pollen Petal Bud"
+id = &"bud_sniper"
+display_name = "Far-Shot Petal Bud"
 max_hp = 2500.0
 attack_damage = 0.0
 can_move = false
@@ -191,20 +193,21 @@ accent = Color(1, 0.9, 0.25, 1)
 
 [sub_resource type="Resource" id="Resource_nvmof"]
 script = ExtResource("3_pqpjl")
-id = &"pollen"
-display_name = "Pollen Petal"
-kind = 4
-note = "four seedlings sprout round her every 12 seconds"
+id = &"sniper"
+display_name = "Far-Shot Petal"
+kind = 10
+note = "she keeps shooting at the army far from her"
 color = Color(1, 0.9, 0.25, 1)
-power = 4.0
+power = 0.7
+period = 1.2
 bloom_at_hp = 0.36
 bloom_time = 864.0
 bud = SubResource("Resource_tjbtr")
 
 [sub_resource type="Resource" id="Resource_4cdhe"]
 script = ExtResource("1_yva6o")
-id = &"bud_root"
-display_name = "Root Petal Bud"
+id = &"bud_frost"
+display_name = "Wilting Petal Bud"
 max_hp = 2500.0
 attack_damage = 0.0
 can_move = false
@@ -213,12 +216,12 @@ accent = Color(0.25, 0.45, 1, 1)
 
 [sub_resource type="Resource" id="Resource_slhvn"]
 script = ExtResource("3_pqpjl")
-id = &"root"
-display_name = "Root Petal"
-kind = 3
-note = "she regenerates 0.2% of her health a second while she stands still"
+id = &"frost"
+display_name = "Wilting Petal"
+kind = 11
+note = "an aura round her hurts and slows (move and attack)"
 color = Color(0.25, 0.45, 1, 1)
-power = 0.002
+power = 0.35
 bloom_at_hp = 0.2
 bloom_time = 1056.0
 bud = SubResource("Resource_4cdhe")
@@ -255,6 +258,7 @@ display_name = "Thornspear"
 shape = 2
 reach = 7
 damage_mult = 3.0
+bolt = true
 telegraph = 1.2
 max_hp_percent = 0.06
 
@@ -298,6 +302,7 @@ shape = 7
 reach = 0
 span = 3
 damage_mult = 3.5
+bolt = true
 telegraph = 1.6
 windup = 2.0
 
@@ -308,6 +313,7 @@ display_name = "Twin Vines"
 reach = 4
 span = 2
 damage_mult = 2.5
+bolt = true
 telegraph = 0.9
 
 [sub_resource type="Resource" id="Resource_dei01"]
@@ -337,6 +343,7 @@ shape = 7
 reach = 0
 span = 3
 damage_mult = 3.0
+bolt = true
 telegraph = 1.5
 windup = 2.5
 
@@ -519,6 +526,7 @@ display_name = "Thorn Rain"
 shape = 10
 reach = 0
 damage_mult = 3.0
+bolt = true
 telegraph = 1.4
 windup = 2.5
 hp_scaled = true
@@ -579,6 +587,7 @@ display_name = "Thousand Thorns"
 shape = 9
 reach = 0
 damage_mult = 3.5
+bolt = true
 telegraph = 1.2
 windup = 2.5
 hp_scaled = true
@@ -630,6 +639,7 @@ display_name = "Thorn Storm"
 shape = 10
 reach = 0
 damage_mult = 3.0
+bolt = true
 telegraph = 1.4
 windup = 2.5
 max_hp_percent = 0.1
@@ -745,6 +755,8 @@ trial_core_name = "Heartseed"
 trial_core_hp = 7000.0
 trial_fail_heal = 0.0
 trial_win_crystal = 5000.0
+bolt_basic = true
+petal_random_order = true
 trial_fail_petal = true
 minion_id = &"sprout"
 minion_kind = SubResource("Resource_ce5d6")

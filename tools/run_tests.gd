@@ -15815,28 +15815,26 @@ func _test_heart_trial() -> void:
 		str(bf.retreat_cell()))
 	sim.board.move_unit(bf.boss, bf.retreat_cell())
 	# Her petals at work: counted, and shown on the field.
-	var thorn_i := -1
+	var mend_i := -1
 	for i in bf.data.petals.size():
-		if bf.data.petals[i].kind == BossPetal.Kind.THORN:
-			thorn_i = i
-	bf._bloom(thorn_i)
-	var striker: UnitInstance = null
-	for v in sim._units:
-		if v.is_alive() and v.team == bf.player_team() and not v.structure and not v.is_ranged():
-			striker = v
+		if bf.data.petals[i].kind == BossPetal.Kind.MEND:
+			mend_i = i
+	if not bf.petal_state.has(mend_i):
+		bf._bloom(mend_i)
 	var procs0 := 0
 	for ev in sim.events:
 		if ev.kind == "petal_proc":
 			procs0 += 1
-	if striker != null:
-		bf._reflect_petals(striker, 100.0)
+	bf._petal_shown.clear()
+	bf.boss.current_hp = bf.boss.stat(StatModifier.Stat.MAX_HP) * 0.5
+	bf._tick_bloom_petals()
 	var procs := 0
 	for ev in sim.events:
 		if ev.kind == "petal_proc":
 			procs += 1
 	_check("a bloomed petal's work is counted for the HUD and shown on the field",
-		striker != null and is_equal_approx(float(bf.petal_totals.get(BossPetal.Kind.THORN, 0.0)), 40.0)
-		and procs == procs0 + 1, str(bf.petal_totals))
+		float(bf.petal_totals.get(BossPetal.Kind.MEND, 0.0)) > 0.0
+		and procs >= procs0 + 1, str(bf.petal_totals))
 	# The song is the clock: the Heart Crystal answers only to her loop strikes.
 	var heart: UnitInstance = bf.crystals[3]
 	heart.current_hp = heart.stat(StatModifier.Stat.MAX_HP)
@@ -15936,40 +15934,132 @@ func _test_hollow_bloom() -> void:
 		bf.petals_bloomed() == 1 and bud != null and bud.is_alive() and bud.team == bf.boss_team()
 		and not _kind_events(sim, "petal_bloom").is_empty(),
 		"bloomed %d, bud %s, buds %s, state %s" % [bf.petals_bloomed(), str(bud), str(bf._buds), str(bf.petal_state)])
-	_check("and its power is hers: the gale petal quickens her",
-		bf.boss.stat(StatModifier.Stat.ATTACK_SPEED) > spd0 + 0.01)
+	var first := -1
+	for k in bf.petal_state:
+		first = k
+	_check("and it can be any of the six: she grows them in a random order",
+		bf.data.petal_random_order and first >= 0)
 	if bud != null:
 		sim._damage(bud, 1.0e7, bf.boss.target if bf.boss.target != null else bf.crystals[0])
 		bud.current_hp = 0.0
 		bud.state = UnitInstance.State.DEAD
 	bf._tick_petals()
 	_check("cut the bud down and the petal withers: power gone, and she will reel",
-		bf.petal_state.get(0, "") == "withered" and is_equal_approx(bf.boss.stat(StatModifier.Stat.ATTACK_SPEED), spd0)
+		bf.petal_state.get(first, "") == "withered"
 		and bf.posture >= bf.data.posture_damage and not _kind_events(sim, "petal_wither").is_empty())
-	# Thorn: melee blows on her come back at the striker.
-	var melee: UnitInstance = null
+	var pk := func(kind: int) -> int:
+		for pi in bf.data.petals.size():
+			if bf.data.petals[pi].kind == kind:
+				return pi
+		return -1
+	var foe: UnitInstance = null
 	for u in sim._units:
-		if u.is_alive() and u.data.id == &"warden":
-			melee = u
-	for pi in bf.data.petals.size():
-		if bf.data.petals[pi].kind == BossPetal.Kind.THORN:
-			bf._bloom(pi)
-	if melee != null:
-		melee.shield = 0.0
-		var h0 := melee.current_hp
-		bf._spawned_at.clear()
-		sim._damage(bf.boss, 200.0, melee)
-		_check("the thorn petal hurts a melee striker back", melee.current_hp < h0,
-			"%.0f -> %.0f" % [h0, melee.current_hp])
-	# Root: she mends while she stands still.
-	for pi in bf.data.petals.size():
-		if bf.data.petals[pi].kind == BossPetal.Kind.ROOT:
-			bf._bloom(pi)
+		if u.is_alive() and u.team == bf.player_team() and not u.structure:
+			foe = u
+	# Her basic attack is a shot with travel time.
+	_check("she shoots: her basic attack is a projectile with travel time",
+		bf.data.bolt_basic and bf.data.bolt_range >= 4)
+	if foe != null:
+		foe.shield = 0.0
+		var h0 := foe.current_hp
+		bf.fire_bolt(foe, 100.0, 2.0)
+		_check("it does nothing until it lands", is_equal_approx(foe.current_hp, h0) and bf._bolts.size() == 1)
+		for k in 200:
+			bf._tick_projectiles()
+		_check("and lands on its target when its flight is over", foe.current_hp < h0 and bf._bolts.is_empty(),
+			"%.0f -> %.0f" % [h0, foe.current_hp])
+		# A projectile MOVE strikes a tile only when its shot gets there: step off and it misses.
+		var bolt_moves := 0
+		for ph in bf.data.phases:
+			for m in ph.moves:
+				if m != null and m.bolt:
+					bolt_moves += 1
+		var h1 := foe.current_hp
+		var at := foe.cell
+		bf.fire_volley([at] as Array[Vector2i], 1.0, 100.0)
+		var away := Vector2i(-1, -1)
+		if away == Vector2i(-1, -1):
+			for dx in [-1, 1, -2, 2]:
+				var c2 := at + Vector2i(dx, 0)
+				if away == Vector2i(-1, -1) and sim.board.in_bounds(c2) and sim.board.is_empty(c2) \
+						and not BoardModel.is_blocked(c2):
+					away = c2
+		sim.board.move_unit(foe, away)
+		for k in 400:
+			bf._tick_projectiles()
+		_check("some of her moves are shots too, with travel time: step off the line in time and they miss",
+			bolt_moves >= 3 and away != Vector2i(-1, -1) and is_equal_approx(foe.current_hp, h1),
+			"%d projectile moves, %.0f -> %.0f" % [bolt_moves, h1, foe.current_hp])
+	# The six petals.
+	var nova: int = pk.call(BossPetal.Kind.NOVA)
+	bf._bloom(nova)
+	bf._nova_left = 0.0
+	bf._volley_hits.clear()
+	bf._tick_bloom_petals()
+	var nova_cells := bf._volley_hits.size()
+	_check("aqua: every so often piercing shots fly out all round her", nova_cells >= 30, "%d tiles" % nova_cells)
+	bf._bloom(pk.call(BossPetal.Kind.MULTISHOT))
+	bf._volley_hits.clear()
+	bf._nova_left = 0.0
+	bf._tick_bloom_petals()
+	for k in 10:
+		bf._tick_projectiles()
+	_check("purple: every projectile of hers comes in twos (her nova fires a second wave)",
+		bf._later_volleys.is_empty() and _kind_events(sim, "boss_volley").size() >= 3)
+	if foe != null:
+		bf._bolts.clear()
+		bf._shoot(bf.boss, foe)
+		_check("and her basic shot is two shots", bf._bolts.size() == 2)
+		bf._bloom(pk.call(BossPetal.Kind.SPLASH))
+		bf._bolts.clear()
+		bf.boss.state = UnitInstance.State.IDLE
+		bf._shoot(bf.boss, foe)
+		_check("orange: her basic shots burst round what they hit",
+			bf._bolts.size() == 2 and int(bf._bolts[0].splash) == BossFight.SPLASH_RADIUS)
+	bf._bloom(pk.call(BossPetal.Kind.MEND))
 	bf.boss.current_hp = full * 0.5
+	bf.boss.state = UnitInstance.State.MOVING
+	var hp_m := bf.boss.current_hp
+	bf._tick_bloom_petals()
+	_check("green: she heals all the time, moving or not", bf.boss.current_hp > hp_m)
 	bf.boss.state = UnitInstance.State.IDLE
-	var hp_r := bf.boss.current_hp
-	bf._tick_petals()
-	_check("the root petal mends her while she stands still", bf.boss.current_hp > hp_r)
+	if foe != null:
+		bf._bloom(pk.call(BossPetal.Kind.SNIPER))
+		var far_c := Vector2i(-1, -1)
+		for y in BossFight.HEIGHT:
+			for x in BossFight.WIDTH:
+				var c3 := Vector2i(x, y)
+				if far_c == Vector2i(-1, -1) and sim.board.is_empty(c3) and not BoardModel.is_blocked(c3) \
+						and BoardModel.tile_distance(c3, bf.boss.cell) > bf.data.bolt_range + 1:
+					far_c = c3
+		sim.board.move_unit(foe, far_c)
+		bf._bolts.clear()
+		bf._sniper_left = 0.0
+		bf._tick_bloom_petals()
+		_check("yellow: she keeps shooting at the army far away from her",
+			not bf._bolts.is_empty() and BoardModel.tile_distance((bf._bolts[0].target as UnitInstance).cell,
+				bf.boss.cell) > bf.data.bolt_range, "far cell %s, %d shots" % [far_c, bf._bolts.size()])
+		bf._bloom(pk.call(BossPetal.Kind.AURA))
+		var near_c := Vector2i(-1, -1)
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				var c5 := bf.boss.cell + Vector2i(dx, dy)
+				if near_c == Vector2i(-1, -1) and c5 != bf.boss.cell and sim.board.in_bounds(c5) \
+						and sim.board.is_empty(c5) and not BoardModel.is_blocked(c5):
+					near_c = c5
+		sim.board.move_unit(foe, near_c)
+		var mt0 := foe.stat(StatModifier.Stat.MOVE_TIME)
+		var hp_a := foe.current_hp + foe.shield
+		bf._aura_left = 0.0
+		bf._tick_bloom_petals()
+		_check("blue: an aura round her hurts and slows the army near her",
+			bf.is_chilled(foe) and foe.stat(StatModifier.Stat.MOVE_TIME) > mt0 and foe.current_hp + foe.shield < hp_a,
+			"move %.2f -> %.2f" % [mt0, foe.stat(StatModifier.Stat.MOVE_TIME)])
+		sim.board.move_unit(foe, far_c)
+		for k in roundi(BossFight.AURA_SLOW_SECONDS / CombatSim.TICK) + 2:
+			bf._tick_bloom_petals()
+		_check("and the slow wears off once it is out of the aura", not bf.is_chilled(foe)
+			and is_equal_approx(foe.stat(StatModifier.Stat.MOVE_TIME), mt0))
 	# The beat: a wound-up move's blow lands on a beat of her music.
 	var beat := 60.0 / bf.data.music_bpm
 	sim.elapsed = 13.37

@@ -190,6 +190,32 @@ func _apply(e: Dictionary) -> void:
 				struck.append(c)
 			_view.flash_cells(struck, Color(1.0, 0.35, 0.25, 0.75), 0.30)
 			Audio.play_boss_slam()
+		"boss_bolt":
+			# Her shot in flight: it lands when the sim says so, on whoever it was aimed at.
+			_view.spawn_shot(_at(int(e.uid), e.from), _at(int(e.target_uid), e.to),
+				_fx_life(float(e.flight)), true, e.get("color", Color(1.0, 0.8, 0.3)), 2.0)
+		"boss_volley":
+			# Shots flying out along lines from her: one for each line, to its far end.
+			var origin: Vector2i = e.from
+			var far := {}
+			for c in e.get("cells", []):
+				var d := Vector2(c - origin)
+				var key := roundi(rad_to_deg(d.angle()) / 4.0) if d.length() > 1.5 else roundi(rad_to_deg(d.angle()))
+				if not far.has(key) or d.length() > Vector2(far[key] - origin).length():
+					far[key] = c
+			var from_px := _at(int(e.uid), origin)
+			var spd := maxf(float(e.get("speed", 7.0)), 0.1)
+			for key in far:
+				var to_c: Vector2i = far[key]
+				_view.spawn_shot(from_px, _board(to_c) * _view.tile_size,
+					_fx_life(Vector2(to_c - origin).length() / spd), true, e.get("color", Color(1.0, 0.8, 0.3)), 1.8)
+		"boss_splash":
+			_view.effects().ring(_board(e.cell) * _view.tile_size, _view.tile_size * 0.3,
+				_view.tile_size * (float(e.radius) + 0.6), Color(1.0, 0.55, 0.15), _fx_life(0.4))
+		"boss_aura":
+			var acol: Color = e.get("color", Color(0.25, 0.45, 1.0))
+			_view.effects().ring(_at(int(e.uid), e.cell), _view.tile_size * (float(e.radius) + 0.6),
+				_view.tile_size * 0.6, acol, _fx_life(0.8))
 		"petal_proc":
 			# A bloomed petal at work: its colour, its name and what it just did, where it did it.
 			var pcol: Color = e.get("color", Color(0.9, 0.7, 1.0))

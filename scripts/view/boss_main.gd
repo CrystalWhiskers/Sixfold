@@ -524,6 +524,18 @@ func _on_event(e: Dictionary) -> void:
 					call = "%d TILES BURN" % amt
 				BossPetal.Kind.POLLEN:
 					call = "%d SPROUT" % amt
+				BossPetal.Kind.NOVA:
+					call = "NOVA: %d SHOTS" % amt
+				BossPetal.Kind.MULTISHOT:
+					call = "TWIN SHOT"
+				BossPetal.Kind.MEND:
+					call = "MENDED +%d" % amt
+				BossPetal.Kind.SPLASH:
+					call = "BURST HITS %d" % amt
+				BossPetal.Kind.SNIPER:
+					call = "LONG SHOT"
+				BossPetal.Kind.AURA:
+					call = "%d WILTED" % amt
 			_petal_calls[int(e.index)] = [call, Time.get_ticks_msec() * 0.001]
 		"petal_bloom":
 			_tint_petal(int(e.index), "bloomed")
@@ -1289,6 +1301,18 @@ func petal_hud_text() -> String:
 				what = "burning ground · %d tiles set alight" % roundi(done)
 			BossPetal.Kind.POLLEN:
 				what = "%d seedlings every %ds · %d sprouted" % [roundi(p.power), roundi(p.period), roundi(done)]
+			BossPetal.Kind.NOVA:
+				what = "%d piercing shots all round every %ds · %d fired" % [roundi(p.power), roundi(p.period), roundi(done)]
+			BossPetal.Kind.MULTISHOT:
+				what = "every projectile doubled · %d extra" % roundi(done)
+			BossPetal.Kind.MEND:
+				what = "heals %.1f%%/s · %s mended" % [p.power * 100.0, _short(done)]
+			BossPetal.Kind.SPLASH:
+				what = "basic shots burst %d%% · %d splashed" % [roundi(p.power * 100.0), roundi(done)]
+			BossPetal.Kind.SNIPER:
+				what = "shoots the far army · %d long shots" % roundi(done)
+			BossPetal.Kind.AURA:
+				what = "aura hurts + slows within 2 · %d wilted" % roundi(done)
 		var pc: Array = _petal_calls.get(i, [])
 		if not pc.is_empty() and Time.get_ticks_msec() * 0.001 - float(pc[1]) < PETAL_CALL_SECONDS:
 			what += "  [b][color=#%s]%s![/color][/b]" % [p.color.lightened(0.35).to_html(false), String(pc[0])]

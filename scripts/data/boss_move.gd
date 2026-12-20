@@ -75,6 +75,11 @@ enum Shape {
 
 ## Damage to everything in the mark, as a multiple of the boss's attack damage.
 @export var damage_mult: float = 2.0
+## A projectile move: when it is unleashed its shots fly out from her at `bolt_speed`
+## tiles a second, and each marked tile is struck only when they reach it — on whoever
+## stands there then.
+@export var bolt: bool = false
+@export var bolt_speed: float = 7.0
 
 ## Seconds the mark is up before the blow lands.
 @export var telegraph: float = 1.0

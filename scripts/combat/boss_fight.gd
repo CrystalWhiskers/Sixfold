@@ -772,6 +772,14 @@ func boss_turn() -> void:
 	if gap_left <= 0.0:
 		_mark_next_move()
 		return
+	if data.bolt_basic:
+		# She shoots: her basic attack flies, and takes its time getting there.
+		var mark := _bolt_target()
+		if mark != null:
+			u.target = mark
+			if u.can_attack_now():
+				_shoot(u, mark)
+			return
 	var foe := _foe_in_reach()
 	if foe != null:
 		u.target = foe
@@ -1068,7 +1076,15 @@ func _tick_petals() -> void:
 	if data == null or data.petals.is_empty() or boss == null or not boss.is_alive():
 		return
 	var frac := boss.current_hp / maxf(boss.stat(StatModifier.Stat.MAX_HP), 1.0)
-	for i in data.petals.size():
+	if data.petal_random_order:
+		# The timings say how many she has grown by now; which ones is down to chance.
+		var due := 0
+		for p in data.petals:
+			if frac <= p.bloom_at_hp or (p.bloom_time >= 0.0 and sim.elapsed >= p.bloom_time):
+				due += 1
+		while petal_state.size() < due and _bloom_random():
+			pass
+	for i in (range(0) if data.petal_random_order else range(data.petals.size())):
 		var p: BossPetal = data.petals[i]
 		var st: String = petal_state.get(i, "dormant")
 		if st == "dormant":
@@ -1108,6 +1124,18 @@ func _tick_petals() -> void:
 				sim._emit("boss_summon", {uid = boss.uid, cells = cells, seconds = data.summon_warning,
 					cell = boss.cell, swarm = true})
 				_petal_proc(BossPetal.Kind.POLLEN, cells.size())
+
+
+func _bloom_random() -> bool:
+	## A dormant petal, chosen at random, blooms. False when none is left.
+	var left: Array[int] = []
+	for i in data.petals.size():
+		if not petal_state.has(i):
+			left.append(i)
+	if left.is_empty():
+		return false
+	_bloom(left[sim.rng.randi_range(0, left.size() - 1)])
+	return true
 
 
 func _bloom(i: int) -> void:
@@ -1161,6 +1189,226 @@ func _bud_cell() -> Vector2i:
 	if options.is_empty():
 		return _nearest_free(boss.cell + Vector2i(0, data.bud_min_range), Vector2i(-1, -1))
 	return options[sim.rng.randi_range(0, options.size() - 1)]
+
+
+# --- Her projectiles -------------------------------------------------------------
+
+## Aimed shots: each lands on its target when its flight is over (if it still stands).
+var _bolts: Array = []
+## Travelling shots along lines: each tile is struck when the shot reaches it, on
+## whoever stands there then — step off the line in time and it misses.
+var _volley_hits: Array = []
+## A second wave waiting its turn (the Multishot petal doubles every projectile).
+var _later_volleys: Array = []
+var _nova_left := 0.0
+var _sniper_left := 0.0
+var _aura_left := 0.0
+## uid -> {unit, mods, left}: the army slowed by her aura.
+var _chills: Dictionary = {}
+const SPLASH_RADIUS := 1
+const AURA_RADIUS := 2
+const AURA_SLOW_SECONDS := 1.5
+const NOVA_REACH := 12.0
+const NOVA_SPEED := 6.0
+const SNIPER_SPEED := 14.0
+const DOUBLE_GAP := 0.3
+
+
+func shot_count() -> int:
+	return 2 if petal_index(BossPetal.Kind.MULTISHOT) >= 0 else 1
+
+
+func fire_bolt(target: UnitInstance, dmg: float, speed: float, splash := 0, kind := -1) -> void:
+	## One aimed shot at `target`, landing after its flight.
+	var flight := maxf(Vector2(target.cell - boss.cell).length() / maxf(speed, 0.1), 0.05)
+	_bolts.append({target = target, left = flight, dmg = dmg, splash = splash})
+	var col := data.accent
+	if kind >= 0 and petal_index(kind) >= 0:
+		col = data.petals[petal_index(kind)].color
+	sim._emit("boss_bolt", {uid = boss.uid, from = boss.cell, to = target.cell,
+		target_uid = target.uid, flight = flight, color = col})
+
+
+func fire_volley(cells: Array[Vector2i], speed: float, dmg: float, mv: BossMove = null,
+		color := Color(0, 0, 0, 0), wave := 0) -> void:
+	## Shots flying out from her along `cells`: each tile struck as they reach it. With
+	## the Multishot petal a second wave follows a moment later.
+	var hit := {}
+	for c in cells:
+		_volley_hits.append({cell = c, left = Vector2(c - boss.cell).length() / maxf(speed, 0.1),
+			dmg = dmg, mv = mv, hit = hit})
+	sim._emit("boss_volley", {uid = boss.uid, from = boss.cell, cells = cells, speed = speed,
+		color = color if color.a > 0.0 else data.accent})
+	if wave == 0 and shot_count() > 1:
+		_later_volleys.append({left = DOUBLE_GAP, cells = cells, speed = speed, dmg = dmg, mv = mv,
+			color = color})
+		_petal_proc(BossPetal.Kind.MULTISHOT, 1.0)
+
+
+func _bolt_target() -> UnitInstance:
+	## Her basic shot's mark: whoever has hit her lately, else the nearest of the army
+	## within `bolt_range`.
+	var best: UnitInstance = null
+	var best_d := 1 << 30
+	for v in sim.board.units_in_box(boss.cell, data.bolt_range, player_team()):
+		if v.structure or v.sealed or not v.is_alive() or v.is_hidden():
+			continue
+		var d := BoardModel.tile_distance(boss.cell, v.cell) - (100 if is_retaliating_on(v) else 0)
+		if d < best_d or (d == best_d and best != null and v.uid < best.uid):
+			best = v
+			best_d = d
+	return best
+
+
+func _shoot(u: UnitInstance, mark: UnitInstance) -> void:
+	## Her basic attack: a shot (two with the Multishot petal) at `mark`, bursting on
+	## landing with the Splash petal.
+	sim._enter(u, UnitInstance.State.ATTACKING, sim.attack_interval(u))
+	var dmg := u.stat(StatModifier.Stat.ATTACK_DAMAGE)
+	var splash := SPLASH_RADIUS if petal_index(BossPetal.Kind.SPLASH) >= 0 else 0
+	fire_bolt(mark, dmg, data.bolt_speed, splash)
+	if shot_count() > 1:
+		var other := mark
+		for v in sim.board.units_in_box(boss.cell, data.bolt_range, player_team()):
+			if v != mark and not v.structure and not v.sealed and v.is_alive() and not v.is_hidden():
+				other = v
+				break
+		fire_bolt(other, dmg, data.bolt_speed, splash, BossPetal.Kind.MULTISHOT)
+		_petal_proc(BossPetal.Kind.MULTISHOT, 1.0, other, 1.5)
+
+
+func _tick_projectiles() -> void:
+	var i := _bolts.size() - 1
+	while i >= 0:
+		var b: Dictionary = _bolts[i]
+		b.left = float(b.left) - CombatSim.TICK
+		if float(b.left) <= 0.0:
+			_bolts.remove_at(i)
+			var t: UnitInstance = b.target
+			if t != null and t.is_alive() and boss.is_alive():
+				sim._damage(t, float(b.dmg), boss)
+				if int(b.splash) > 0:
+					var n := 0
+					var share := float(data.petals[maxi(petal_index(BossPetal.Kind.SPLASH), 0)].power)
+					for o in sim.board.units_in_box(t.cell, int(b.splash), player_team()):
+						if o != t and o.is_alive() and not o.structure and not o.sealed:
+							sim._damage(o, float(b.dmg) * share, boss, true)
+							n += 1
+					sim._emit("boss_splash", {uid = boss.uid, cell = t.cell, radius = int(b.splash)})
+					_petal_proc(BossPetal.Kind.SPLASH, float(n), t, 0.8)
+		i -= 1
+	i = _volley_hits.size() - 1
+	while i >= 0:
+		var h: Dictionary = _volley_hits[i]
+		h.left = float(h.left) - CombatSim.TICK
+		if float(h.left) <= 0.0:
+			_volley_hits.remove_at(i)
+			var v := sim.board.unit_at(h.cell)
+			if v != null and v.team == player_team() and v.is_alive() and not v.structure \
+					and not v.sealed and not h.hit.has(v.uid) and boss.is_alive():
+				h.hit[v.uid] = true
+				var mv: BossMove = h.mv
+				sim._damage(v, move_hit(mv, v) if mv != null else float(h.dmg), boss, true)
+		i -= 1
+	i = _later_volleys.size() - 1
+	while i >= 0:
+		var w: Dictionary = _later_volleys[i]
+		w.left = float(w.left) - CombatSim.TICK
+		if float(w.left) <= 0.0:
+			_later_volleys.remove_at(i)
+			fire_volley(w.cells, float(w.speed), float(w.dmg), w.mv, w.color, 1)
+		i -= 1
+
+
+func _tick_bloom_petals() -> void:
+	## The powers of her petals that act on their own clock.
+	if not boss.is_alive():
+		return
+	var atk := boss.stat(StatModifier.Stat.ATTACK_DAMAGE)
+	var pi := petal_index(BossPetal.Kind.NOVA)
+	if pi >= 0:
+		_nova_left -= CombatSim.TICK
+		if _nova_left <= 0.0:
+			var p: BossPetal = data.petals[pi]
+			_nova_left = maxf(p.period, 1.0)
+			var rays := maxi(int(p.power), 4)
+			var cells: Array[Vector2i] = []
+			var seen := {}
+			var turn := sim.rng.randf() * TAU
+			for r in rays:
+				var a := turn + TAU * float(r) / float(rays)
+				var dir := Vector2(cos(a), sin(a))
+				var s := 1.0
+				while s <= NOVA_REACH:
+					var c := boss.cell + Vector2i(roundi(dir.x * s), roundi(dir.y * s))
+					s += 0.5
+					if not sim.board.in_bounds(c):
+						break
+					if c != boss.cell and not seen.has(c):
+						seen[c] = true
+						cells.append(c)
+			fire_volley(cells, NOVA_SPEED, atk * 0.8, null, p.color)
+			_petal_proc(BossPetal.Kind.NOVA, float(rays))
+	pi = petal_index(BossPetal.Kind.MEND)
+	if pi >= 0:
+		var got := heal_boss(boss.stat(StatModifier.Stat.MAX_HP) * data.petals[pi].power * CombatSim.TICK)
+		if got > 0.0:
+			_petal_proc(BossPetal.Kind.MEND, got, null, 1.0)
+	pi = petal_index(BossPetal.Kind.SNIPER)
+	if pi >= 0:
+		_sniper_left -= CombatSim.TICK
+		if _sniper_left <= 0.0:
+			var p: BossPetal = data.petals[pi]
+			_sniper_left = maxf(p.period, 0.3)
+			var far: Array[UnitInstance] = []
+			for v in sim._units:
+				if v.is_alive() and v.team == player_team() and not v.structure and not v.sealed \
+						and not v.is_hidden() and BoardModel.tile_distance(boss.cell, v.cell) > data.bolt_range:
+					far.append(v)
+			for k in mini(shot_count(), far.size()):
+				var t: UnitInstance = far[sim.rng.randi_range(0, far.size() - 1)]
+				fire_bolt(t, atk * p.power, SNIPER_SPEED, 0, BossPetal.Kind.SNIPER)
+				_petal_proc(BossPetal.Kind.SNIPER, 1.0, t)
+	pi = petal_index(BossPetal.Kind.AURA)
+	if pi >= 0:
+		_aura_left -= CombatSim.TICK
+		if _aura_left <= 0.0:
+			_aura_left = 1.0
+			var n := 0
+			for v in sim.board.units_in_box(boss.cell, AURA_RADIUS, player_team()):
+				if not v.is_alive() or v.structure or v.sealed:
+					continue
+				sim._damage(v, atk * data.petals[pi].power, boss, true)
+				_chill(v)
+				n += 1
+			sim._emit("boss_aura", {uid = boss.uid, cell = boss.cell, radius = AURA_RADIUS,
+				color = data.petals[pi].color})
+			if n > 0:
+				_petal_proc(BossPetal.Kind.AURA, float(n), null, 0.0)
+	# The slowed recover.
+	for uid in _chills.keys():
+		var ch: Dictionary = _chills[uid]
+		ch.left = float(ch.left) - CombatSim.TICK
+		if float(ch.left) <= 0.0 or not (ch.unit as UnitInstance).is_alive():
+			for m in ch.mods:
+				(ch.unit as UnitInstance).battle_modifiers.erase(m)
+			_chills.erase(uid)
+
+
+func _chill(v: UnitInstance) -> void:
+	## Her aura's slow: slower to move and to attack, for a moment after leaving it.
+	if _chills.has(v.uid):
+		_chills[v.uid].left = AURA_SLOW_SECONDS
+		return
+	var mods := [StatModifier.make(StatModifier.Stat.MOVE_TIME, StatModifier.Mode.PERCENT, 0.5),
+		StatModifier.make(StatModifier.Stat.ATTACK_SPEED, StatModifier.Mode.PERCENT, -0.35)]
+	for m in mods:
+		v.add_battle_modifier(m)
+	_chills[v.uid] = {unit = v, mods = mods, left = AURA_SLOW_SECONDS}
+
+
+func is_chilled(v: UnitInstance) -> bool:
+	return _chills.has(v.uid)
 
 
 # --- Her petals at work, made visible ------------------------------------------
@@ -1741,6 +1989,12 @@ func _strike() -> void:
 		sim._emit("boss_suppress", {uid = boss.uid, cells = cells, uids = sealed_uids,
 			seconds = mv.suppress_seconds, name = mv.display_name})
 		return
+	if mv.bolt:
+		# A projectile move: its shots fly out now and strike each tile as they reach it.
+		fire_volley(cells, mv.bolt_speed, 0.0, mv)
+		victims.clear()
+		allies.clear()
+		doom = 0
 	var doomed := doom
 	var executed: Array[Vector2i] = []
 	for v in victims:
@@ -1853,6 +2107,8 @@ func tick() -> void:
 	_check_gate()
 	_check_posture()
 	_tick_petals()
+	_tick_projectiles()
+	_tick_bloom_petals()
 	if in_stance():
 		_tick_stance()
 	elif bool(marked.get("windup", false)):
@@ -2780,11 +3036,17 @@ func _end_trial(won: bool) -> void:
 		trials_lost += 1
 		if data.trial_fail_petal:
 			# The Heartseed ripens into her next petal, there and then.
-			for pi in data.petals.size():
-				if not petal_state.has(pi):
-					_bloom(pi)
+			var before := petal_state.keys()
+			if data.petal_random_order:
+				_bloom_random()
+			else:
+				for pi in data.petals.size():
+					if not petal_state.has(pi):
+						_bloom(pi)
+						break
+			for pi in petal_state:
+				if not before.has(pi):
 					grew = data.petals[pi].display_name
-					break
 		heal_boss(boss.stat(StatModifier.Stat.MAX_HP) * data.trial_fail_heal)
 		for c in crystals:
 			if c.is_alive() and not c.sealed and not song_clock():

@@ -165,6 +165,13 @@ extends Resource
 ## Break the key part and the Central / Heart Crystal mends by this much (never past
 ## full); fail, and with `trial_fail_petal` she grows her next petal there and then.
 @export var trial_win_crystal: float = 0.0
+## Her basic attack is a shot with travel time (for `bolt_range` tiles, at `bolt_speed`
+## tiles a second) instead of a blow at arm's length.
+@export var bolt_basic: bool = false
+@export var bolt_range: int = 5
+@export var bolt_speed: float = 9.0
+## Her petals bloom in a random order (the timings stay the same).
+@export var petal_random_order: bool = false
 @export var trial_fail_petal: bool = false
 ## The id her ordinary summons (the ones her ward counts) are given; "" for the
 ## Crimson Shade.
