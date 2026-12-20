@@ -92,6 +92,9 @@ func _ready() -> void:
 			scn._video.is_playing() and scn._view.ground_alpha < 1.0 and scn._dawn_sky == null)
 		_check("and her song from the moment the mode opens", Audio.now_playing() == "boss_song",
 			Audio.now_playing())
+		_check("and it plays louder than the other music (it was quiet)",
+			is_equal_approx(Audio._music.volume_db, Audio.MUSIC_DB + scn.boss_data.background_music_db)
+			and scn.boss_data.background_music_db > 0.0, "%.1f dB" % Audio._music.volume_db)
 		Audio._music.seek(30.0)
 	# Without her themes (the web build), each phase still gets a theme of its own:
 	# one of the game's boss tracks, a different one for each of the four.

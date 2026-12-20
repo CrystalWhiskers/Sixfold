@@ -1073,7 +1073,8 @@ func _play_phase_music(index: int) -> bool:
 		return false
 	if _has_file(boss_data.background_music):
 		# One song for the whole fight: the same key every phase, so it plays on.
-		if Audio.play_segment("boss_song", boss_data.background_music, 0.0, 0.0):
+		if Audio.play_segment("boss_song", boss_data.background_music, 0.0, 0.0,
+				boss_data.background_music_db):
 			_track = "Flower Boss"
 			return true
 	var p := boss_data.phases[index]

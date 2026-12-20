@@ -755,6 +755,7 @@ music_bpm = 80.0
 music_offset = 0.18
 background_video = "res://audio/boss/flower_boss.ogv"
 background_music = "res://audio/boss/flower_boss.ogg"
+background_music_db = 6.0
 flank_from_phase = 1
 minion_burst_mult = 2.5
 minion_ward_per_shade = 0.06

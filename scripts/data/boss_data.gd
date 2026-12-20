@@ -198,6 +198,8 @@ extends Resource
 ## not on this machine.
 @export var background_video: String = ""
 @export var background_music: String = ""
+## How much louder (dB) her background song plays than the game's other music.
+@export var background_music_db: float = 0.0
 ## The first phase (0-based) flankers come in; 1 keeps them out of phase 1.
 @export var flank_from_phase: int = 0
 ## A shade arrives with a blast: this many of its own hits to every one of the army

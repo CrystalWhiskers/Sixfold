@@ -419,8 +419,9 @@ static func segment_wrap(position: float, from: float, to: float) -> float:
 	return -1.0
 
 
-func play_segment(key: String, path: String, from: float, to: float) -> bool:
-	## Loops `from`..`to` seconds of `path` (to 0 = the end of the file). Returns false,
+func play_segment(key: String, path: String, from: float, to: float, gain_db := 0.0) -> bool:
+	## Loops `from`..`to` seconds of `path` (to 0 = the end of the file). `gain_db` raises (or
+	## lowers) just this piece against the rest of the music. Returns false,
 	## and leaves the current music alone, if the file is not there — the boss music
 	## is personal and never exported, so its absence is normal on the web.
 	if not enabled:
@@ -457,6 +458,7 @@ func play_segment(key: String, path: String, from: float, to: float) -> bool:
 		s.set("loop_offset", start)
 	_music_now = key
 	_segment_from = start
+	_music.volume_db = MUSIC_DB + gain_db
 	_segment_to = wrap_to
 	_music.stream = s
 	_music.play(start)
@@ -601,6 +603,7 @@ func play_music(name: String) -> void:
 	_segment_from = -1.0
 	_segment_to = -1.0
 	_music_now = name
+	_music.volume_db = MUSIC_DB
 	_music.stream = load(path) as AudioStream
 	_music.play()
 

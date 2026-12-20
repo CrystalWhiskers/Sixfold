@@ -99,6 +99,8 @@ func _initialize() -> void:
 	# brings one on sooner.
 	b.background_video = "res://audio/boss/flower_boss.ogv"
 	b.background_music = "res://audio/boss/flower_boss.ogg"
+	# Mixed a little quieter than the other boss themes: lifted so it carries.
+	b.background_music_db = 6.0
 	b.music_bpm = 80.0
 	b.music_offset = 0.18
 	for i in b.petals.size():
