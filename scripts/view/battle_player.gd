@@ -230,6 +230,18 @@ func _apply(e: Dictionary) -> void:
 				circles.append(c)
 			_view.flash_cells(circles, Color(0.70, 0.30, 0.85, 0.55),
 				float(e.get("seconds", 1.0)) / maxf(speed, 0.01))
+		"song_strike":
+			# The song comes round: she strikes the Heart Crystal from wherever she is.
+			_view.effects().ring(_view.cell_to_pos(e.cell), _view.tile_size * 0.3,
+				_view.tile_size * 6.0, Color(1.0, 0.82, 0.30), _fx_life(1.0))
+			var struck_heart: Array[Vector2i] = []
+			for dy in range(-2, 3):
+				for dx in range(-2, 3):
+					struck_heart.append(Vector2i(e.cell) + Vector2i(dx, dy))
+			_view.flash_cells(struck_heart, Color(1.0, 0.75, 0.25, 0.6), _fx_life(0.8))
+			_view.spawn_label(_view.cell_to_pos(e.cell), "THE SONG LOOPS — %d LEFT" % int(e.left),
+				Color(1.0, 0.85, 0.40))
+			Audio.play_boss_slam()
 		"trial_start":
 			# Her Heart Trial: the key part rises, ringed in red, and the call to drop.
 			_view.effects().ring(_view.cell_to_pos(e.cell), _view.tile_size * 0.3,

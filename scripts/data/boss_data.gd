@@ -184,6 +184,11 @@ extends Resource
 ## round them.
 @export var layout: StringName = &""
 @export var ring_radius: float = 8.5
+## The song as the clock: every `loop_strike_every` seconds (one loop of her song)
+## she strikes the Central / Heart Crystal for `loop_strike_damage`, and nothing else
+## can hurt it. 0 for the ordinary crystal fight.
+@export var loop_strike_every: float = 0.0
+@export var loop_strike_damage: float = 0.0
 @export var music_bpm: float = 0.0
 @export var music_offset: float = 0.0
 ## A video played behind her field, looped (tiles go see-through over it), and the song

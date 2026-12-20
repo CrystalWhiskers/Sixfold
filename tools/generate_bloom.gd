@@ -86,7 +86,11 @@ func _initialize() -> void:
 	# flower, her beside it, and the army coming in from a ring round them both.
 	b.layout = &"ring"
 	b.ring_radius = 8.5
-	b.central_crystal_hp = 40000.0
+	b.central_crystal_hp = 50000.0
+	# The song is the clock: at the end of every 3:12 loop she strikes the Heart
+	# Crystal for 10000, and nothing else can hurt it — five loops (16:00) to beat her.
+	b.loop_strike_every = CYCLE
+	b.loop_strike_damage = 10000.0
 	b.central_hit_damage = 100.0
 	# Her video and its song (the Flower Boss video, kept on this machine only:
 	# audio/boss/ is never committed). The song is 80 BPM in 3:12 cycles of 256 beats;

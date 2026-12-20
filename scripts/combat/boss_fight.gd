@@ -130,6 +130,8 @@ func army_level() -> float:
 func shape_crystal_damage(amount: float, source: UnitInstance, crystal: UnitInstance = null) -> float:
 	## Her own blow on a crystal deals a fixed `crystal_hit_damage`; an accidental chip
 	## from a big move keeps its own small, capped amount.
+	if _loop_striking:
+		return data.loop_strike_damage
 	if _crystal_accident or source != boss or data.crystal_hit_damage <= 0.0:
 		return amount
 	if crystal == crystals[3] and data.central_hit_damage > 0.0:
@@ -561,6 +563,7 @@ func start() -> void:
 	marked = {}
 	waves = 0
 	trial_next = data.trial_first
+	_loop_left = data.loop_strike_every
 	if is_ring():
 		merged = true
 		crystals[3].sealed = false
@@ -615,6 +618,9 @@ func may_hurt_crystal(crystal: UnitInstance, source: UnitInstance) -> bool:
 		# The Central Crystal is immune while any lane crystal stands — a rebuilt one
 		# included. She has to break the lanes again first.
 		return false
+	if song_clock():
+		# The song is the clock: only the loop strikes hurt it.
+		return _loop_striking
 	return _crystal_accident or source == boss and crystal == current_target()
 
 
@@ -718,6 +724,11 @@ func boss_turn() -> void:
 			sim._begin_move(u)
 		return
 	var aim := current_target()
+	if song_clock():
+		# Nothing to gain at the crystal: she hunts the army.
+		var prey := _nearest_army()
+		if prey != null:
+			aim = prey
 	if aim == null or not u.can_move_now():
 		return
 	u.target = aim
@@ -773,7 +784,7 @@ func _foe_in_reach() -> UnitInstance:
 	for v in sim.board.units_in_box(boss.cell, 1, player_team()):
 		if not v.is_alive() or v.sealed:
 			continue
-		if v == want:
+		if v == want and not song_clock():
 			return v
 		if v.structure:
 			continue
@@ -1764,6 +1775,7 @@ func tick() -> void:
 	_tick_summons()
 	_tick_summon_tricks()
 	_tick_trial()
+	_tick_song()
 	_refresh_upgrades()
 	_check_crystals()
 	_check_phase()
@@ -2467,6 +2479,66 @@ func _shade_burst(m: UnitInstance, mult: float) -> void:
 			sim._damage(v, dmg, m, true)
 
 
+# --- The song is the clock (BossData.loop_strike_every) -------------------------
+#
+# Her Heart Crystal cannot be hurt by anything she or her summons do. Instead, every
+# time her song comes round to the end of a loop she strikes it for a fixed share —
+# so the crystal is a count of loops, and the fight is a race to beat her before the
+# song runs out of them. With no blows to spend on it she turns on the army instead.
+
+var _loop_left := 0.0
+var _loop_striking := false
+var loop_strikes := 0
+
+
+func song_clock() -> bool:
+	return data != null and data.loop_strike_every > 0.0
+
+
+func next_loop_strike() -> float:
+	## Seconds until the song next comes round and she strikes the crystal.
+	return _loop_left
+
+
+func loops_left() -> int:
+	## How many more loop strikes the Heart Crystal can take.
+	if not song_clock() or data.loop_strike_damage <= 0.0:
+		return 0
+	return ceili(crystals[3].current_hp / data.loop_strike_damage - 0.0001) if crystals[3].is_alive() else 0
+
+
+func _tick_song() -> void:
+	if not song_clock() or boss == null or not boss.is_alive():
+		return
+	_loop_left -= CombatSim.TICK
+	if _loop_left > 0.0:
+		return
+	_loop_left += data.loop_strike_every
+	var heart := crystals[3]
+	if not heart.is_alive():
+		return
+	loop_strikes += 1
+	_loop_striking = true
+	sim._damage(heart, data.loop_strike_damage, boss, true, false, false)
+	_loop_striking = false
+	sim._emit("song_strike", {uid = boss.uid, crystal_uid = heart.uid, cell = heart.cell,
+		damage = data.loop_strike_damage, strikes = loop_strikes, left = loops_left(),
+		hp = heart.current_hp})
+
+
+func _nearest_army() -> UnitInstance:
+	var best: UnitInstance = null
+	var best_d := 1 << 30
+	for v in sim._units:
+		if v.team != player_team() or not v.is_alive() or v.structure or v.is_hidden():
+			continue
+		var d := BoardModel.tile_distance(boss.cell, v.cell)
+		if d < best_d or (d == best_d and best != null and v.uid < best.uid):
+			best = v
+			best_d = d
+	return best
+
+
 # --- The Heart Trial: the drop minigame ----------------------------------------
 #
 # Every so often she plants a key part of herself on the field and wards it: nothing
@@ -2583,7 +2655,7 @@ func _end_trial(won: bool) -> void:
 		trials_lost += 1
 		heal_boss(boss.stat(StatModifier.Stat.MAX_HP) * data.trial_fail_heal)
 		for c in crystals:
-			if c.is_alive() and not c.sealed:
+			if c.is_alive() and not c.sealed and not song_clock():
 				c.current_hp = maxf(c.current_hp - c.stat(StatModifier.Stat.MAX_HP) * data.trial_fail_crystal, 1.0)
 				cracked.append(c.cell)
 		if core != null and core.is_alive():

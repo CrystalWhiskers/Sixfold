@@ -15648,9 +15648,9 @@ func _test_heart_trial() -> void:
 	bf.boss.current_hp = boss_hp
 	bf.trial_left = 0.01
 	bf._tick_trial()
-	_check("let the clock run out and it ripens: she heals and the crystals crack",
+	_check("let the clock run out and it ripens: she heals (the Heart Crystal answers only to the song)",
 		bf.trials_lost == 1 and bf.trial_core == null and bf.boss.current_hp > boss_hp
-		and cr.current_hp < crystal0, "boss %.0f -> %.0f, crystal %.0f -> %.0f" % [boss_hp,
+		and is_equal_approx(cr.current_hp, crystal0), "boss %.0f -> %.0f, crystal %.0f -> %.0f" % [boss_hp,
 		bf.boss.current_hp, crystal0, cr.current_hp])
 
 	# The tricks themselves.
@@ -15696,6 +15696,24 @@ func _test_heart_trial() -> void:
 		army.stun_left = 0.0
 		bf.on_minion_strike(hunter, army, 1.0)
 		_check("a Stalk Hunter's first lash roots its prey (only the first)", rooted and army.stun_left == 0.0)
+	# The song is the clock: the Heart Crystal answers only to her loop strikes.
+	var heart: UnitInstance = bf.crystals[3]
+	var full_heart := heart.current_hp
+	sim._damage(heart, 5000.0, bf.boss)
+	_check("the song is the clock: her own blows cannot hurt the Heart Crystal",
+		bf.song_clock() and is_equal_approx(heart.current_hp, full_heart) and bf.loops_left() == 5
+
+		and bf.next_loop_strike() <= bloom.loop_strike_every, "%.0f, %d loops" % [heart.current_hp, bf.loops_left()])
+	bf._loop_left = CombatSim.TICK * 0.5
+	bf._tick_song()
+	_check("at the end of a loop she strikes it for exactly 10000",
+		is_equal_approx(heart.current_hp, full_heart - 10000.0) and bf.loops_left() == 4
+		and not _kind_events(sim, "song_strike").is_empty(), "%.0f" % heart.current_hp)
+	for k in 4:
+		bf._loop_left = CombatSim.TICK * 0.5
+		bf._tick_song()
+	_check("and after five loops it shatters: she wins", not heart.is_alive()
+		and bf.outcome() == bf.boss_team())
 	BoardModel.reset_map()
 
 

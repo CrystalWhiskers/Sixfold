@@ -175,6 +175,14 @@ func _button(text: String, handler: Callable) -> Button:
 func _crystal_text() -> String:
 	if boss_data != null and boss_data.layout == &"ring" and _crystal_uids.size() > 3:
 		var heart := _crystal_uids[3]
+		if boss_data.loop_strike_every > 0.0 and boss_data.loop_strike_damage > 0.0 and not _crystal_down.has(heart):
+			var hp := float(_crystal_hp.get(heart, 0.0))
+			var every := boss_data.loop_strike_every
+			var now := _player.clock() if _player != null and phase == "fight" else 0.0
+			return "Heart Crystal: %d of %d loops left  ·  she strikes it in %s" % [
+				ceili(hp / boss_data.loop_strike_damage - 0.0001),
+				ceili(boss_data.central_crystal_hp / boss_data.loop_strike_damage - 0.0001),
+				_mmss(every - fmod(now, every))]
 		return "Heart Crystal: " + ("BROKEN" if _crystal_down.has(heart)
 			else "%.0f" % float(_crystal_hp.get(heart, 0.0)))
 	var parts: PackedStringArray = []
@@ -280,6 +288,10 @@ func _refresh_prep_hud() -> void:
 	_clock_line.text = "Every %.0fs each Barracks section sends a fresh copy of itself to its crystal." % boss_data.wave_seconds
 	if boss_data.layout == &"ring":
 		_crystal_line.text = "One Heart Crystal, %.0f health, in the middle — and she is right beside it." % boss_data.central_crystal_hp
+		if boss_data.loop_strike_every > 0.0:
+			_crystal_line.text = "The song is the clock: every %s loop she strikes the Heart Crystal. %d loops (%s) to beat her." % [
+				_mmss(boss_data.loop_strike_every), roundi(boss_data.central_crystal_hp / maxf(boss_data.loop_strike_damage, 1.0)),
+				_mmss(boss_data.loop_strike_every * roundf(boss_data.central_crystal_hp / maxf(boss_data.loop_strike_damage, 1.0)))]
 		_clock_line.text = "Every %.0fs each Barracks section sends a fresh copy of itself onto its arc of the ring round her." % boss_data.wave_seconds
 	_status.text = "Build your army in the Barracks — recruit, drag onto twins to merge, drill. Then Fight."
 	_enrage_line.text = ("No time limit  ·  she enrages from %s" % _mmss(boss_data.enrage_after)
@@ -337,6 +349,8 @@ func _process(delta: float) -> void:
 			_player.live = false
 	_panel.refresh_if_changed()
 	if not _rebuild_at.is_empty():
+		_crystal_line.text = _crystal_text()
+	elif boss_data.layout == &"ring":
 		_crystal_line.text = _crystal_text()
 	_enrage_line.text = enrage_text(_player.clock())
 	var left := maxf(_next_wave_at - _player.clock(), 0.0)
@@ -445,6 +459,10 @@ func _on_event(e: Dictionary) -> void:
 			if bool(e.get("edge", false)):
 				return  # her steady trickle at the edge is not news every time
 			_status.text = ("%s calls a swarm of thralls!" if bool(e.get("swarm", false)) else ("%s's Stalkers close in on your ranged units from the edge!" if bool(e.get("flank", false)) else "%s calls her shades — stay out of the circles!")) % boss_data.display_name
+		"song_strike":
+			_status.text = ("The song loops — %s strikes the Heart Crystal! %d loop%s left." % [
+				boss_data.display_name, int(e.left), "" if int(e.left) == 1 else "s"]) if int(e.left) > 0 \
+				else "The song loops one last time — the Heart Crystal shatters."
 		"trial_start":
 			_trial_until = float(e.t) + float(e.seconds)
 			_trial_core = String(e.core_name)
