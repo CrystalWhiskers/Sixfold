@@ -15939,6 +15939,8 @@ func _test_hollow_bloom() -> void:
 		first = k
 	_check("and it can be any of the six: she grows them in a random order",
 		bf.data.petal_random_order and first >= 0)
+	_check("its bud grows in its own coloured petal of the field",
+		bud != null and BossFight.flower_petal_of(bud.cell) == first, "bud at %s, petal %d" % [str(bud.cell) if bud else "-", first])
 	if bud != null:
 		sim._damage(bud, 1.0e7, bf.boss.target if bf.boss.target != null else bf.crystals[0])
 		bud.current_hp = 0.0
@@ -16010,6 +16012,8 @@ func _test_hollow_bloom() -> void:
 		bf._bolts.clear()
 		bf._shoot(bf.boss, foe)
 		_check("and her basic shot is two shots", bf._bolts.size() == 2)
+		_check("and Twin sharpens her: her blows crit more often", is_equal_approx(bf.boss_crit_bonus(bf.boss), BossFight.TWIN_CRIT)
+			and bf.boss_crit_bonus(foe) == 0.0)
 		bf._bloom(pk.call(BossPetal.Kind.SPLASH))
 		bf._bolts.clear()
 		bf.boss.state = UnitInstance.State.IDLE
@@ -16022,6 +16026,14 @@ func _test_hollow_bloom() -> void:
 	var hp_m := bf.boss.current_hp
 	bf._tick_bloom_petals()
 	_check("green: she heals all the time, moving or not", bf.boss.current_hp > hp_m)
+	var calm := bf.boss.current_hp - hp_m
+	bf.enrage_stacks = 2
+	var hp_r2 := bf.boss.current_hp
+	bf._tick_bloom_petals()
+	_check("every petal grows with her RAGE: two surges and she mends half as much again",
+		is_equal_approx(bf.boss.current_hp - hp_r2, calm * 1.5) and is_equal_approx(bf.rage_mult(), 1.5),
+		"%.1f vs %.1f" % [bf.boss.current_hp - hp_r2, calm])
+	bf.enrage_stacks = 0
 	bf.boss.state = UnitInstance.State.IDLE
 	if foe != null:
 		bf._bloom(pk.call(BossPetal.Kind.SNIPER))

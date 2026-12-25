@@ -1149,7 +1149,7 @@ func _bloom(i: int) -> void:
 		_pollen_left = 2.0
 	var bud_cell := Vector2i(-1, -1)
 	if p.bud != null:
-		bud_cell = _bud_cell()
+		bud_cell = _bud_cell(i)
 		if bud_cell != Vector2i(-1, -1):
 			var bud := _spawn_minion(bud_cell, 1.0, p.bud)
 			if bud != null:
@@ -1174,8 +1174,19 @@ func _wither(i: int) -> void:
 		cell = boss.cell, count = petals_bloomed()})
 
 
-func _bud_cell() -> Vector2i:
-	## A free tile of the field at the right distance from her, at random.
+func _bud_cell(petal := -1) -> Vector2i:
+	## A free tile of the field at the right distance from her, at random. On her flower
+	## field, a bud grows in its own petal: the aqua one's in the aqua petal, and so on.
+	if petal >= 0 and data.arena == &"garden":
+		var own: Array[Vector2i] = []
+		for y in HEIGHT:
+			for x in WIDTH:
+				var pc := Vector2i(x, y)
+				if flower_petal_of(pc) == petal and sim.board.is_empty(pc) and not BoardModel.is_blocked(pc) \
+						and BoardModel.box_distance(pc, boss.cell) >= 3:
+					own.append(pc)
+		if not own.is_empty():
+			return own[sim.rng.randi_range(0, own.size() - 1)]
 	var options: Array[Vector2i] = []
 	for y in range(HUB_ROWS, HEIGHT):
 		for x in WIDTH:
@@ -1212,6 +1223,28 @@ const NOVA_REACH := 12.0
 const NOVA_SPEED := 6.0
 const SNIPER_SPEED := 14.0
 const DOUBLE_GAP := 0.3
+
+
+## Her petals grow with her RAGE: every surge of her enrage makes each petal's power
+## this much stronger (and the Nova fires more shots, the aura reaches further).
+const RAGE_PETAL_SCALE := 0.25
+## The Twin petal's extra chance for any blow of hers to crit, before rage.
+const TWIN_CRIT := 0.15
+
+
+func rage_mult() -> float:
+	return 1.0 + RAGE_PETAL_SCALE * float(enrage_stacks)
+
+
+func aura_radius() -> int:
+	return mini(AURA_RADIUS + enrage_stacks / 2, 4)
+
+
+func boss_crit_bonus(source: UnitInstance) -> float:
+	## Extra crit chance on her blows (the Twin petal), or 0.
+	if source == null or source != boss or petal_index(BossPetal.Kind.MULTISHOT) < 0:
+		return 0.0
+	return minf(TWIN_CRIT * rage_mult(), 0.6)
 
 
 func shot_count() -> int:
@@ -1289,7 +1322,7 @@ func _tick_projectiles() -> void:
 				sim._damage(t, float(b.dmg), boss)
 				if int(b.splash) > 0:
 					var n := 0
-					var share := float(data.petals[maxi(petal_index(BossPetal.Kind.SPLASH), 0)].power)
+					var share := minf(float(data.petals[maxi(petal_index(BossPetal.Kind.SPLASH), 0)].power) * rage_mult(), 1.5)
 					for o in sim.board.units_in_box(t.cell, int(b.splash), player_team()):
 						if o != t and o.is_alive() and not o.structure and not o.sealed:
 							sim._damage(o, float(b.dmg) * share, boss, true)
@@ -1331,7 +1364,7 @@ func _tick_bloom_petals() -> void:
 		if _nova_left <= 0.0:
 			var p: BossPetal = data.petals[pi]
 			_nova_left = maxf(p.period, 1.0)
-			var rays := maxi(int(p.power), 4)
+			var rays := maxi(int(p.power), 4) + 2 * enrage_stacks
 			var cells: Array[Vector2i] = []
 			var seen := {}
 			var turn := sim.rng.randf() * TAU
@@ -1347,11 +1380,11 @@ func _tick_bloom_petals() -> void:
 					if c != boss.cell and not seen.has(c):
 						seen[c] = true
 						cells.append(c)
-			fire_volley(cells, NOVA_SPEED, atk * 0.8, null, p.color)
+			fire_volley(cells, NOVA_SPEED, atk * 0.8 * rage_mult(), null, p.color)
 			_petal_proc(BossPetal.Kind.NOVA, float(rays))
 	pi = petal_index(BossPetal.Kind.MEND)
 	if pi >= 0:
-		var got := heal_boss(boss.stat(StatModifier.Stat.MAX_HP) * data.petals[pi].power * CombatSim.TICK)
+		var got := heal_boss(boss.stat(StatModifier.Stat.MAX_HP) * data.petals[pi].power * rage_mult() * CombatSim.TICK)
 		if got > 0.0:
 			_petal_proc(BossPetal.Kind.MEND, got, null, 1.0)
 	pi = petal_index(BossPetal.Kind.SNIPER)
@@ -1359,7 +1392,7 @@ func _tick_bloom_petals() -> void:
 		_sniper_left -= CombatSim.TICK
 		if _sniper_left <= 0.0:
 			var p: BossPetal = data.petals[pi]
-			_sniper_left = maxf(p.period, 0.3)
+			_sniper_left = maxf(p.period / rage_mult(), 0.3)
 			var far: Array[UnitInstance] = []
 			for v in sim._units:
 				if v.is_alive() and v.team == player_team() and not v.structure and not v.sealed \
@@ -1367,7 +1400,7 @@ func _tick_bloom_petals() -> void:
 					far.append(v)
 			for k in mini(shot_count(), far.size()):
 				var t: UnitInstance = far[sim.rng.randi_range(0, far.size() - 1)]
-				fire_bolt(t, atk * p.power, SNIPER_SPEED, 0, BossPetal.Kind.SNIPER)
+				fire_bolt(t, atk * p.power * rage_mult(), SNIPER_SPEED, 0, BossPetal.Kind.SNIPER)
 				_petal_proc(BossPetal.Kind.SNIPER, 1.0, t)
 	pi = petal_index(BossPetal.Kind.AURA)
 	if pi >= 0:
@@ -1375,13 +1408,13 @@ func _tick_bloom_petals() -> void:
 		if _aura_left <= 0.0:
 			_aura_left = 1.0
 			var n := 0
-			for v in sim.board.units_in_box(boss.cell, AURA_RADIUS, player_team()):
+			for v in sim.board.units_in_box(boss.cell, aura_radius(), player_team()):
 				if not v.is_alive() or v.structure or v.sealed:
 					continue
-				sim._damage(v, atk * data.petals[pi].power, boss, true)
+				sim._damage(v, atk * data.petals[pi].power * rage_mult(), boss, true)
 				_chill(v)
 				n += 1
-			sim._emit("boss_aura", {uid = boss.uid, cell = boss.cell, radius = AURA_RADIUS,
+			sim._emit("boss_aura", {uid = boss.uid, cell = boss.cell, radius = aura_radius(),
 				color = data.petals[pi].color})
 			if n > 0:
 				_petal_proc(BossPetal.Kind.AURA, float(n), null, 0.0)

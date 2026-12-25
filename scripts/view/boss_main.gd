@@ -1358,22 +1358,24 @@ func petal_hud_text() -> String:
 			BossPetal.Kind.POLLEN:
 				what = "%d seedlings every %ds · %d sprouted" % [roundi(p.power), roundi(p.period), roundi(done)]
 			BossPetal.Kind.NOVA:
-				what = "%d piercing shots all round every %ds · %d fired" % [roundi(p.power), roundi(p.period), roundi(done)]
+				what = "%d piercing shots all round every %ds · %d fired" % [roundi(p.power) + 2 * fight.enrage_stacks, roundi(p.period), roundi(done)]
 			BossPetal.Kind.MULTISHOT:
-				what = "every projectile doubled · %d extra" % roundi(done)
+				what = "every projectile doubled, +%d%% crit · %d extra" % [roundi(fight.boss_crit_bonus(fight.boss) * 100.0), roundi(done)]
 			BossPetal.Kind.MEND:
-				what = "heals %.1f%%/s · %s mended" % [p.power * 100.0, _short(done)]
+				what = "heals %.1f%%/s · %s mended" % [p.power * fight.rage_mult() * 100.0, _short(done)]
 			BossPetal.Kind.SPLASH:
-				what = "basic shots burst %d%% · %d splashed" % [roundi(p.power * 100.0), roundi(done)]
+				what = "basic shots burst %d%% · %d splashed" % [roundi(minf(p.power * fight.rage_mult(), 1.5) * 100.0), roundi(done)]
 			BossPetal.Kind.SNIPER:
 				what = "shoots the far army · %d long shots" % roundi(done)
 			BossPetal.Kind.AURA:
-				what = "aura hurts + slows within 2 · %d wilted" % roundi(done)
+				what = "aura hurts + slows within %d · %d wilted" % [fight.aura_radius(), roundi(done)]
 		var pc: Array = _petal_calls.get(i, [])
 		if not pc.is_empty() and Time.get_ticks_msec() * 0.001 - float(pc[1]) < PETAL_CALL_SECONDS:
 			what += "  [b][color=#%s]%s![/color][/b]" % [p.color.lightened(0.35).to_html(false), String(pc[0])]
 		parts.append("[color=#%s]● %s[/color] %s" % [hex, p.display_name.replace(" Petal", ""), what])
 	var head := "Petals %d/%d" % [fight.petals_bloomed(), fight.petal_count()]
+	if fight.enrage_stacks > 0:
+		head += " [color=#ff5a4a][b]RAGE x%.2f[/b][/color]" % fight.rage_mult()
 	if parts.is_empty() and next_at < INF and _player != null:
 		return "%s  ·  the first blooms in %s" % [head, _mmss(maxf(next_at - _player.clock(), 0.0))]
 	return head + ":  " + "   ".join(parts)

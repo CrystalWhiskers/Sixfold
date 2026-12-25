@@ -249,7 +249,7 @@ func _petals() -> Array[BossPetal]:
 	var out: Array[BossPetal] = [
 		_petal(&"nova", "Nova Petal", K.NOVA, "every 8s, 12 piercing shots fly out all round her",
 			Color(0.30, 0.92, 0.90), 12.0, 0.95),
-		_petal(&"twin", "Twin Petal", K.MULTISHOT, "every projectile of hers comes in twos",
+		_petal(&"twin", "Twin Petal", K.MULTISHOT, "every projectile of hers comes in twos, and her blows crit 15% more often",
 			Color(0.66, 0.36, 0.92), 2.0, 0.82),
 		_petal(&"mend", "Mending Petal", K.MEND, "she heals 0.2% of her health every second",
 			Color(0.36, 0.82, 0.30), 0.002, 0.68),
@@ -262,4 +262,5 @@ func _petals() -> Array[BossPetal]:
 	]
 	out[0].period = 8.0
 	out[4].period = 1.2
+	# Every petal grows with her RAGE (her enrage surges): +25% power a surge.
 	return out

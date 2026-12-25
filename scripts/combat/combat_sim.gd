@@ -4110,7 +4110,8 @@ func _damage(victim: UnitInstance, amount: float, source: UnitInstance,
 	# rather than doubling a number three multipliers still have to chew on. It is
 	# rolled for EVERY source of damage — "all damage can be critical" — which is
 	# why it lives here and not in _begin_attack.
-	var crit := crit_chance > 0.0 and rng.randf() < crit_chance
+	var chance := crit_chance + (boss_fight.boss_crit_bonus(source) if boss_fight != null else 0.0)
+	var crit := chance > 0.0 and rng.randf() < chance
 	if crit:
 		total *= CRIT_MULT
 	if boss_fight != null and victim.structure:
