@@ -31,6 +31,7 @@ enum Kind {
 	FUSE,
 	BANNER,
 	HOOK,
+	ORBIT,
 }
 
 @export var id: StringName = &""
@@ -445,6 +446,20 @@ enum Kind {
 @export var hook_attack_multiple: float = 1.5
 @export var hook_stun: float = 0.6
 @export var hook_stun_per_tier: float = 0.1
+
+@export_group("Orbit")
+## A passive with no bar: `orbit_count` stars (+`orbit_per_tier` a tier past the first)
+## circle the unit `orbit_radius` tiles out, turning at `orbit_speed` radians a second.
+## A star touching an enemy (within `orbit_size` tiles of it) hits it for
+## `orbit_attack_multiple` times the unit's attack, the same star at most once every
+## `orbit_hit_cooldown` seconds per enemy.
+@export var orbit_count: int = 2
+@export var orbit_per_tier: int = 1
+@export var orbit_radius: float = 1.6
+@export var orbit_speed: float = 2.4
+@export var orbit_size: float = 0.35
+@export var orbit_attack_multiple: float = 0.6
+@export var orbit_hit_cooldown: float = 0.8
 
 @export_group("Mana aura")
 @export var mana_aura_radius: int = 1

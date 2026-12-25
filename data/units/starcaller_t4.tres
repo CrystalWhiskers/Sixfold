@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="UnitData" format=3]
+
+[ext_resource type="Resource" path="res://data/abilities/orbiting_stars.tres" id="1_mnyt3"]
+[ext_resource type="Resource" path="res://data/units/starcaller_t5.tres" id="2_kwrtf"]
+[ext_resource type="Script" path="res://scripts/data/unit_data.gd" id="3_e0ujp"]
+[ext_resource type="Texture2D" path="res://assets/portraits/placeholder.png" id="4_6i0ai"]
+
+[resource]
+script = ExtResource("3_e0ujp")
+id = &"starcaller"
+display_name = "Starcaller IV"
+tier = 4
+max_hp = 1200.0
+attack_damage = 112.0
+attack_speed = 0.8
+move_time = 1.2
+attack_range = 2
+sight_range = 5
+attack_type = 1
+ability = ExtResource("1_mnyt3")
+mana_per_attack = 0.0
+next_tier = ExtResource("2_kwrtf")
+note = "A star-gazer at medium range with little stars circling it. They never stop turning: any enemy one of them brushes past takes a hit, so whatever closes in on it walks into a ring of them. Two stars at the first tier and one more every tier after."
+sprite = ExtResource("4_6i0ai")
+accent = Color(0.52, 0.6, 0.95, 1)

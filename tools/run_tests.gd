@@ -221,6 +221,7 @@ func _initialize() -> void:
 	_test_hollow_bloom()
 	_test_heart_trial()
 	_test_computer_ai()
+	_test_starcaller()
 	_test_fast_pathfinder_matches()
 	_test_mirror_matchup_is_fair()
 
@@ -16220,6 +16221,63 @@ func _test_grappler() -> void:
 	b2.remove(bolted)
 	_check("with nobody to drag or chain, a full bar waits instead of wasting the throw",
 		sim2.chain_target(me2, ab) == null and not sim2.can_cast(me2))
+	BoardModel.reset_map()
+
+
+func _test_starcaller() -> void:
+	_section("Starcaller: stars circling it that hit what they touch")
+	BoardModel.reset_map()
+	var sc := _find("starcaller")
+	_check("it exists, in the roster, a medium-range shooter with a passive",
+		sc != null and sc.attack_range == UnitData.RangeBand.MEDIUM
+		and sc.attack_type == UnitData.AttackType.RANGED and sc.ability != null
+		and sc.ability.kind == AbilityData.Kind.ORBIT)
+	if sc == null:
+		return
+	var t1 := UnitInstance.create(sc, BoardModel.TEAM_A)
+	var t6 := UnitInstance.create(BoardModel.at_tier(sc, 6), BoardModel.TEAM_A)
+	_check("the higher the tier, the more stars: 2 at the first, 7 at the sixth",
+		CombatSim.orbit_count(t1) == 2 and CombatSim.orbit_count(t6) == 7,
+		"%d / %d" % [CombatSim.orbit_count(t1), CombatSim.orbit_count(t6)])
+	var board := BoardModel.new()
+	var foe := UnitInstance.create(_find("warden"), BoardModel.TEAM_B)
+	board.force_place(t1, Vector2i(3, 5))
+	board.force_place(foe, Vector2i(5, 5))
+	var sim := CombatSim.new()
+	sim.setup(board, 9)
+	t1.mana = 1.0e6
+	_check("its stars are a passive: no bar to fill, nothing to cast", not sim.can_cast(t1))
+	var h0 := foe.current_hp + foe.shield
+	var hits := 0
+	for k in roundi(4.0 / CombatSim.TICK):
+		sim.elapsed += CombatSim.TICK
+		sim._tick_orbits()
+	hits = _kind_events(sim, "orbit_hit").size()
+	_check("an enemy in the stars' path is hit as they come round", hits >= 2 and foe.current_hp + foe.shield < h0,
+		"%d hits, %.0f -> %.0f" % [hits, h0, foe.current_hp + foe.shield])
+	var per_star := 0
+	var last := {}
+	var spaced := true
+	for e in _kind_events(sim, "orbit_hit"):
+		var key := int(e.star)
+		if last.has(key) and float(e.t) - float(last[key]) < sc.ability.orbit_hit_cooldown - 0.001:
+			spaced = false
+		last[key] = float(e.t)
+	_check("each star hits the same enemy at most once in its cooldown", spaced)
+	var far_foe := UnitInstance.create(_find("warden"), BoardModel.TEAM_B)
+	board.force_place(far_foe, Vector2i(3, 11))
+	var hf := far_foe.current_hp
+	for k in roundi(3.0 / CombatSim.TICK):
+		sim.elapsed += CombatSim.TICK
+		sim._tick_orbits()
+	_check("and nothing outside the ring is touched", is_equal_approx(far_foe.current_hp, hf))
+	var up := load("res://data/boss/upgrades.tres") as BossUpgrades
+	var lv: Array = up.levels.get(&"starcaller", [])
+	_check("its upgrades make the stars bigger and hit harder, level on level",
+		lv.size() == 5 and float(lv[4]["a.orbit_size"]) > float(lv[0]["a.orbit_size"]) and float(lv[0]["a.orbit_size"]) > sc.ability.orbit_size
+		and float(lv[4]["a.orbit_attack_multiple"]) > float(lv[0]["a.orbit_attack_multiple"]))
+	var gw := load("res://data/buffs/gravity_well.tres") as BuffData
+	_check("and it has a buff of its own", gw != null and gw.unit_id == &"starcaller")
 	BoardModel.reset_map()
 
 

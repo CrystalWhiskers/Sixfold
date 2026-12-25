@@ -121,6 +121,7 @@ func _process(delta: float) -> void:
 	if not _playing:
 		return
 	_clock += delta * speed
+	UnitView.fight_clock = _clock
 
 	if _hold > 0.0:
 		# The clock keeps running so an in-flight charge or a cloak animates, but
@@ -806,6 +807,10 @@ func _apply(e: Dictionary) -> void:
 			_view.flash_cells([e.from, e.to], Color(0.52, 0.82, 0.88, 0.55), 0.45)
 			_view.spawn_label(_view.cell_to_pos(e.to), "THROUGH",
 				Color(0.62, 0.90, 0.94))
+		"orbit_hit":
+			# A Starcaller's star brushes an enemy: a small burst of starlight.
+			_view.effects().ring(_at(int(e.target_uid), e.cell), _view.tile_size * 0.1,
+				_view.tile_size * 0.5, Color(1.0, 0.95, 0.65), _fx_life(0.25))
 		"hook":
 			# The chain goes out to where the victim stood, and the victim is reeled in
 			# along it in a straight, unhurried slide.

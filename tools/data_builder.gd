@@ -899,6 +899,13 @@ const UNIT_TABLE := [
 		ability = &"gaff_hook", mana = 40.0,
 		note = "A brawler with a chain and a hook. When its bar fills it throws the hook at the furthest enemy it can reach and drags it all the way back to stand beside it, stunned for a moment and taking a heavy hit. Archers, casters and anything hiding behind a wall of bodies end up in the front line. A boss or anything rooted to the ground is too big to drag, so the chain stuns it where it stands instead (a boss shrugs off most of the stun). It never chains a crystal, and with nobody in reach the bar waits.",
 	},
+	{
+		id = &"starcaller", name = "Starcaller", hp = 150.0, dmg = 14.0, spd = 0.8,
+		move = 0.75, range = "MEDIUM", sight = 5, type = "RANGED",
+		accent = Color(0.52, 0.60, 0.95),
+		ability = &"orbiting_stars", mana = 0.0,
+		note = "A star-gazer at medium range with little stars circling it. They never stop turning: any enemy one of them brushes past takes a hit, so whatever closes in on it walks into a ring of them. Two stars at the first tier and one more every tier after.",
+	},
 ]
 
 const ABILITY_TABLE := [
@@ -1108,6 +1115,12 @@ const ABILITY_TABLE := [
 		desc = "Throws a hook at the furthest enemy within 4 tiles and drags it to a free tile beside the Grappler: 150% of its attack as damage, and a 0.6 second stun, +0.1 second a tier. Bosses, crystals and rooted units cannot be pulled.",
 		hook_range = 4, hook_attack_multiple = 1.5, hook_stun = 0.6, hook_stun_per_tier = 0.1,
 	},
+	{
+		id = &"orbiting_stars", name = "Orbiting Stars", kind = "ORBIT", cast_time = 0.0,
+		desc = "Passive. Stars circle the Starcaller 1.6 tiles out: 2 at the first tier, +1 a tier. A star that touches an enemy hits it for 60% of the Starcaller's attack (each star at most once every 0.8 seconds per enemy). Upgrades make the stars bigger and hit harder.",
+		orbit_count = 2, orbit_per_tier = 1, orbit_radius = 1.6, orbit_speed = 2.4,
+		orbit_size = 0.35, orbit_attack_multiple = 0.6, orbit_hit_cooldown = 0.8,
+	},
 ]
 
 const BUFF_TABLE = [
@@ -1208,6 +1221,9 @@ const BUFF_TABLE = [
 		b = Vector2(0.50, 0.05), s = Vector2(1.00, 0.10), g = Vector2(2.00, 0.20)},
 	{id = &"undertow", name = "Undertow", kind = "STAT", weight = 1.0,
 		unit = &"grappler", stat_a = "MAX_HP", stat_b = "ATTACK_DAMAGE", two = true,
+		b = Vector2(0.30, 0.30), s = Vector2(0.60, 0.60), g = Vector2(1.0, 1.0)},
+	{id = &"gravity_well", name = "Gravity Well", kind = "STAT", weight = 1.0,
+		unit = &"starcaller", stat_a = "MAX_HP", stat_b = "ATTACK_DAMAGE", two = true,
 		b = Vector2(0.30, 0.30), s = Vector2(0.60, 0.60), g = Vector2(1.0, 1.0)},
 	{id = &"retaliation", name = "Retaliation", kind = "STAT", weight = 1.0,
 		unit = &"aegis", stat_a = "MAX_HP", stat_b = "RESIST", two = true,
@@ -1561,6 +1577,8 @@ func _make_abilities(only := {}) -> Dictionary:
 				"rage_per_missing", "frenzy_threshold", "frenzy_decay",
 				"frenzy_seconds", "frenzy_damage", "frenzy_attack_speed",
 				"frenzy_move", "frenzy_pierce",
+				"orbit_count", "orbit_per_tier", "orbit_radius", "orbit_speed", "orbit_size",
+				"orbit_attack_multiple", "orbit_hit_cooldown",
 				"mend_percent", "mend_interval", "mend_melee_mult",
 				"blast_attack_multiple", "blast_radius", "flee_radius",
 				"banner_radius", "banner_resist", "banner_resist_per_tier", "banner_move",

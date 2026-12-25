@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="AbilityData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/ability_data.gd" id="1_56sgq"]
+
+[resource]
+script = ExtResource("1_56sgq")
+id = &"orbiting_stars"
+display_name = "Orbiting Stars"
+description = "Passive. Stars circle the Starcaller 1.6 tiles out: 2 at the first tier, +1 a tier. A star that touches an enemy hits it for 60% of the Starcaller's attack (each star at most once every 0.8 seconds per enemy). Upgrades make the stars bigger and hit harder."
+kind = 28
+cast_time = 0.0

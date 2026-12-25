@@ -231,6 +231,10 @@ func _upgrades() -> BossUpgrades:
 		&"grappler": _lv({"a.hook_range": [4, 5, 5, 6, 7],
 			"a.hook_attack_multiple": [1.8, 2.1, 2.4, 2.7, 3.5],
 			"a.hook_stun": [0.7, 0.8, 0.9, 1.0, 1.4]}),
+		# Orbiting Stars: bigger stars that hit harder, turning a little faster.
+		&"starcaller": _lv({"a.orbit_size": [0.42, 0.50, 0.58, 0.66, 0.85],
+			"a.orbit_attack_multiple": [0.7, 0.8, 0.9, 1.0, 1.3],
+			"a.orbit_speed": [2.6, 2.8, 3.0, 3.2, 3.6]}),
 		&"powderkeg": _lv({"a.blast_radius": [1, 2, 2, 2, 3],
 			"a.blast_attack_multiple": [5.5, 6.0, 6.5, 7.0, 9.0],
 			"u.move_time*": [0.95, 0.9, 0.85, 0.8, 0.7]}),

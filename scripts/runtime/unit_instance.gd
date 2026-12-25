@@ -139,6 +139,8 @@ var kite_hold: float = 0.0
 ## what switches the pulse off and the heavy melee swing on. Battle state, wiped
 ## at the round boundary like everything else here.
 var mend_clock: float = 0.0
+## An Orbit unit's stars: "star:uid" -> when that star last hit that enemy.
+var orbit_hits: Dictionary = {}
 var mend_engaged: bool = false
 
 ## Whether this unit has already gone through a gate this round.
@@ -901,6 +903,7 @@ func reset_for_battle() -> void:
 	# its team, so a unit still flipped at this point is a unit permanently stolen
 	# from the other side's roster.
 	release_possession()
+	orbit_hits.clear()
 	state = State.IDLE
 	state_timer = 0.0
 	target = null

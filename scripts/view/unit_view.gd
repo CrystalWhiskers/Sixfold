@@ -50,7 +50,7 @@ static func portrait_for(d: UnitData) -> Texture2D:
 ## clash (PARiah / PARagon) or read badly.
 const SHORT_OVERRIDES := {
 	&"assassin": "ASN", &"paragon": "PGN", &"powderkeg": "KEG",
-	&"transcendence": "TRN", &"bannerman": "BNR", &"crystal": "", &"crimson_shade": "SHD",
+	&"transcendence": "TRN", &"bannerman": "BNR", &"crystal": "", &"crimson_shade": "SHD", &"starcaller": "STR",
 }
 
 
@@ -671,6 +671,9 @@ func _process(delta: float) -> void:
 	if unit != null and unit.sealed:
 		# The Central Crystal's seal turns.
 		queue_redraw()
+	if unit != null and CombatSim.is_orbiter(unit):
+		# Its stars turn.
+		queue_redraw()
 	if unit != null and unit.data != null and (unit.data.id == SHADE_ID or unit.data.id == CHALICE_ID or GARDEN_DRAWS.has(unit.data.id)
 			or (unit.boss and boss_phase >= 2) or (unit.isolated and unit.data.alone_hp_damage > 0.0)):
 		# Its eyes burn.
@@ -1171,6 +1174,30 @@ func _draw_tier_pips(body: Rect2, tier: int, tint: Color, alpha: float, big := f
 		x += pip + gap
 
 
+## The fight clock the screen is showing (set by the playback each frame): an Orbit
+## unit's stars are drawn where the simulation has them at that moment.
+static var fight_clock := 0.0
+
+
+func _draw_orbit_stars(alpha: float) -> void:
+	## A Starcaller's stars, circling it. Bigger with its upgrades.
+	var ab := unit.data.ability
+	var col := unit.data.accent.lightened(0.45)
+	var r := tile_size * ab.orbit_size * 0.55
+	for k in CombatSim.orbit_count(unit):
+		var at := CombatSim.orbit_offset(unit, k, fight_clock) * tile_size
+		var trail := CombatSim.orbit_offset(unit, k, fight_clock - 0.12) * tile_size
+		draw_line(trail, at, Color(col, 0.35 * alpha), r * 0.9)
+		draw_circle(at, r * 1.7, Color(col, 0.22 * alpha))
+		var pts := PackedVector2Array()
+		for p in 10:
+			var a := TAU * float(p) / 10.0 + fight_clock * 3.0
+			var rr := r * (1.15 if p % 2 == 0 else 0.5)
+			pts.append(at + Vector2(cos(a), sin(a)) * rr)
+		draw_colored_polygon(pts, Color(1.0, 0.95, 0.7, alpha))
+		draw_circle(at, r * 0.35, Color(1, 1, 1, alpha))
+
+
 func _draw() -> void:
 	if unit == null:
 		return
@@ -1194,6 +1221,8 @@ func _draw() -> void:
 
 	var tier := unit.data.tier
 	var tint := tier_color(tier)
+	if CombatSim.is_orbiter(unit) and not dying:
+		_draw_orbit_stars(alpha)
 
 	# The plate the unit sits on, drawn whether or not there is a portrait. With a
 	# portrait it is the muted ground the art reads against; without one it is the

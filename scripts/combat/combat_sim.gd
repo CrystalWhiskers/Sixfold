@@ -394,6 +394,7 @@ func step() -> void:
 		boss_fight.tick()
 	_tick_banners()
 	_tick_mends()
+	_tick_orbits()
 	_tick_regen()
 	_tick_pressure()
 	_tick_stealth()
@@ -1399,7 +1400,7 @@ func _resolve_ability(u: UnitInstance) -> void:
 			_resolve_banner(u, ab)
 		AbilityData.Kind.HOOK:
 			_resolve_hook(u, ab)
-		AbilityData.Kind.REVIVE, AbilityData.Kind.MEND:
+		AbilityData.Kind.REVIVE, AbilityData.Kind.MEND, AbilityData.Kind.ORBIT:
 			_emit("ability", {uid = u.uid, ability = ab.id, kind = ab.kind,
 				cell = u.cell, wasted = true})
 		AbilityData.Kind.BURST_HEAL:
@@ -2839,6 +2840,9 @@ func can_cast(u: UnitInstance) -> bool:
 	if ab.kind == AbilityData.Kind.HOOK and chain_target(u, ab) == null:
 		# Nobody worth dragging in: the bar waits rather than wasting the throw.
 		return false
+	if ab.kind == AbilityData.Kind.ORBIT:
+		# A passive with no bar: its stars are always turning.
+		return false
 	if ab.kind == AbilityData.Kind.MEND:
 		# A passive with no bar. A Wellspring's pool can still push mana into it,
 		# and a full bar must not turn into a cast that does nothing.
@@ -3062,6 +3066,54 @@ static func mend_fraction(u: UnitInstance, ab: AbilityData) -> float:
 	## tier exactly like heal_fraction, off the same per-tier field.
 	return ab.mend_percent * (1.0
 		+ ab.heal_percent_per_tier * float(u.data.tier - 1))
+
+
+# --- Orbit: stars circling a unit, striking what they touch -----------------------
+
+static func is_orbiter(u: UnitInstance) -> bool:
+	return (u != null and u.data != null and u.data.ability != null
+		and u.data.ability.kind == AbilityData.Kind.ORBIT)
+
+
+static func orbit_count(u: UnitInstance) -> int:
+	var ab := u.data.ability
+	return maxi(ab.orbit_count + ab.orbit_per_tier * (maxi(u.data.tier, 1) - 1), 1)
+
+
+static func orbit_offset(u: UnitInstance, star: int, t: float) -> Vector2:
+	## Where a star is, in tiles from the unit's tile centre, at fight time `t`. The
+	## view asks the same question with the clock it shows, so what is drawn is what hits.
+	var ab := u.data.ability
+	var n := orbit_count(u)
+	var a := t * ab.orbit_speed + float(u.uid % 97) * 1.3 + TAU * float(star) / float(n)
+	return Vector2(cos(a), sin(a)) * ab.orbit_radius
+
+
+func _tick_orbits() -> void:
+	for u in _units:
+		if not u.is_alive() or u.is_riding() or not is_orbiter(u):
+			continue
+		var ab := u.data.ability
+		var reach := ceili(ab.orbit_radius + ab.orbit_size + 0.5)
+		var foes := board.units_in_box(u.cell, reach, 1 - u.team)
+		if foes.is_empty():
+			continue
+		var dmg := u.stat(StatModifier.Stat.ATTACK_DAMAGE) * ab.orbit_attack_multiple
+		for k in orbit_count(u):
+			var at := Vector2(u.cell) + orbit_offset(u, k, elapsed)
+			for v in foes:
+				if not v.is_alive() or v.structure or v.is_hidden():
+					continue
+				# A unit fills most of its tile: touched when the star is within its
+				# own size of the tile, plus the unit's body.
+				if (Vector2(v.cell) - at).length() > ab.orbit_size + 0.4:
+					continue
+				var key := "%d:%d" % [k, v.uid]
+				if elapsed - float(u.orbit_hits.get(key, -99.0)) < ab.orbit_hit_cooldown:
+					continue
+				u.orbit_hits[key] = elapsed
+				_emit("orbit_hit", {uid = u.uid, target_uid = v.uid, cell = v.cell, star = k})
+				_damage(v, dmg, u, true)
 
 
 func _tick_mends() -> void:
