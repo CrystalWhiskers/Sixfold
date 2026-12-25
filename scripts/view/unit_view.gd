@@ -336,6 +336,18 @@ func _draw_heart_core(body: Rect2, alpha: float) -> void:
 	var c := body.get_center()
 	var s := body.size.x * 0.5
 	var beat := pow(0.5 + 0.5 * sin((Time.get_ticks_msec() * 0.001) * 7.0), 3.0)
+	# The trial's beacon: a golden glow the size of the drop zone, and rays turning
+	# round it, so nobody misses where to drop.
+	var tt := Time.get_ticks_msec() * 0.001
+	var swell := 0.5 + 0.5 * sin(tt * 4.0)
+	for k in 4:
+		draw_circle(c, s * (7.0 - float(k) * 1.4) * (0.95 + 0.08 * swell),
+			Color(1.0, 0.80, 0.30, (0.09 + 0.05 * float(k)) * (0.7 + 0.3 * swell) * alpha))
+	for k in 8:
+		var ra := tt * 0.8 + TAU * float(k) / 8.0
+		var rd := Vector2(cos(ra), sin(ra))
+		draw_line(c + rd * s * 1.2, c + rd * s * (4.2 + 0.6 * swell), Color(1.0, 0.90, 0.50, 0.75 * alpha), maxf(s * 0.14, 2.0))
+	draw_arc(c, s * (5.2 + 0.9 * swell), 0.0, TAU, 48, Color(1.0, 0.85, 0.35, (0.85 - 0.4 * swell) * alpha), maxf(s * 0.12, 2.0), true)
 	draw_circle(c, s * (0.95 + 0.1 * beat), Color(1.0, 0.25, 0.25, (0.25 + 0.3 * beat) * alpha))
 	for i in 6:
 		var a := TAU * float(i) / 6.0 + PI / 6.0

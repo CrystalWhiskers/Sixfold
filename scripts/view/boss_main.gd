@@ -51,6 +51,10 @@ var _crystal_line: Label = null
 var _clock_line: Label = null
 var _status: Label = null
 var _banner: Label = null
+## The big call across the field (the Heart Trial starting and ending).
+var _announce: Label = null
+var _announce_sub: Label = null
+var _announce_tween: Tween = null
 var _fight_btn: Button = null
 var _speed_btn: Button = null
 var _again_btn: Button = null
@@ -165,6 +169,31 @@ func _label(at: Vector2, size: int, color: Color) -> Label:
 	l.add_theme_color_override("font_color", color)
 	return l
 
+
+
+func announce(title: String, sub: String, color: Color, seconds := 3.0) -> void:
+	## A big call across the middle of the field: pops in, holds, fades.
+	if _announce == null:
+		return
+	_announce.text = title
+	_announce.add_theme_color_override("font_color", color)
+	_announce_sub.text = sub
+	for l in [_announce, _announce_sub]:
+		l.visible = true
+		l.modulate = Color(1, 1, 1, 0)
+	_announce.pivot_offset = Vector2(336.0, 30.0)
+	_announce.scale = Vector2(1.6, 1.6)
+	if _announce_tween != null:
+		_announce_tween.kill()
+	_announce_tween = create_tween()
+	_announce_tween.set_parallel(true)
+	_announce_tween.tween_property(_announce, "modulate:a", 1.0, 0.18)
+	_announce_tween.tween_property(_announce_sub, "modulate:a", 1.0, 0.25)
+	_announce_tween.tween_property(_announce, "scale", Vector2.ONE, 0.3) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_announce_tween.chain().tween_interval(seconds)
+	_announce_tween.chain().tween_property(_announce, "modulate:a", 0.0, 0.5)
+	_announce_tween.parallel().tween_property(_announce_sub, "modulate:a", 0.0, 0.5)
 
 
 func _button(text: String, handler: Callable) -> Button:
@@ -294,6 +323,20 @@ func _build_ui() -> void:
 	_banner.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	_banner.visible = false
 	root.add_child(_banner)
+	_announce = _label(Vector2(24, 330), 44, Color(1.0, 0.85, 0.4))
+	_announce.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_announce.add_theme_constant_override("outline_size", 10)
+	_announce.add_theme_color_override("font_outline_color", Color(0.15, 0.02, 0.02, 0.95))
+	_announce.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_announce.visible = false
+	root.add_child(_announce)
+	_announce_sub = _label(Vector2(24, 392), 18, Color(1.0, 0.95, 0.85))
+	_announce_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_announce_sub.add_theme_constant_override("outline_size", 6)
+	_announce_sub.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_announce_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_announce_sub.visible = false
+	root.add_child(_announce_sub)
 
 
 func _refresh_prep_hud() -> void:
@@ -382,6 +425,14 @@ func _process(delta: float) -> void:
 	if _trial_until > _player.clock():
 		_clock_line.text = "%s TRIAL — drop units to break it: %ds left" % [_trial_core.to_upper(),
 			ceili(_trial_until - _player.clock())]
+		var glow := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008)
+		_clock_line.add_theme_color_override("font_color", Color(1.0, 0.85, 0.35).lerp(Color(1.0, 0.4, 0.35), glow))
+		if _panel != null:
+			_panel.modulate = Color(1, 1, 1).lerp(Color(1.35, 1.2, 0.75), glow)
+	else:
+		_clock_line.add_theme_color_override("font_color", Color(0.95, 0.88, 0.60))
+		if _panel != null:
+			_panel.modulate = Color.WHITE
 	if _stance_need > 0.0:
 		# The stance meter: how close the army is to breaking her charge.
 		_clock_line.text = "STANCE — break it: %d / %d damage" % [
@@ -495,8 +546,13 @@ func _on_event(e: Dictionary) -> void:
 			_trial_until = float(e.t) + float(e.seconds)
 			_trial_core = String(e.core_name)
 			_status.text = "%s! She plants her %s and wards it — only units you DROP from the Barracks now can hurt it. Every drop is ready: drag units onto the field!" % [String(e.name), _trial_core]
+			announce(String(e.name).to_upper(), "Drag units from the Barracks onto the glowing %s — %ds!" % [_trial_core, roundi(float(e.seconds))], Color(1.0, 0.82, 0.35))
 		"trial_end":
 			_trial_until = -1.0
+			if bool(e.won):
+				announce("%s BROKEN!" % String(e.core_name).to_upper(), ("Heart Crystal +%d  ·  she reels" % roundi(float(e.get("mended", 0.0)))) if float(e.get("mended", 0.0)) > 0.0 else "She reels!", Color(0.55, 1.0, 0.55), 2.2)
+			else:
+				announce("THE %s RIPENS" % String(e.core_name).to_upper(), ("She grows her %s" % String(e.get("petal", ""))) if String(e.get("petal", "")) != "" else "Too slow!", Color(1.0, 0.35, 0.35), 2.2)
 			if e.has("crystal_uid"):
 				_crystal_hp[int(e.crystal_uid)] = float(e.crystal_hp)
 				_crystal_line.text = _crystal_text()
