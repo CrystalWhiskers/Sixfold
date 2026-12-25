@@ -1692,11 +1692,51 @@ func hook_target(u: UnitInstance, ab: AbilityData) -> UnitInstance:
 	return pick
 
 
+## What it cannot drag in it can still chain: a boss or anything rooted within reach
+## (the one beside it included) is struck and stunned where it stands, no pull. A boss
+## shrugs most of it off: `BOSS_CHAIN_SHARE` of the stun, and her own hold resistance
+## on top.
+const BOSS_CHAIN_SHARE := 0.5
+
+
+func _chainable(u: UnitInstance, v: UnitInstance) -> bool:
+	return (v != null and v.is_alive() and v.team != u.team and not v.structure
+		and (v.boss or not v.data.can_move) and not v.is_hidden() and not v.is_invulnerable()
+		and not v.is_lit() and not v.is_possessed())
+
+
+func chain_target(u: UnitInstance, ab: AbilityData) -> UnitInstance:
+	## What the throw goes for: someone to drag in if there is one, else a boss or a
+	## rooted enemy to stun where it stands (a boss first). Null for nobody.
+	var pull := hook_target(u, ab)
+	if pull != null:
+		return pull
+	var pick: UnitInstance = null
+	for v in board.units_in_box(u.cell, ab.hook_range):
+		if not _chainable(u, v):
+			continue
+		if pick == null or (v.boss and not pick.boss) or (v.boss == pick.boss and v.uid < pick.uid):
+			pick = v
+	return pick
+
+
 func _resolve_hook(u: UnitInstance, ab: AbilityData) -> void:
-	var v := hook_target(u, ab)
+	var v := chain_target(u, ab)
 	if v == null:
 		_emit("ability", {uid = u.uid, ability = ab.id, kind = ab.kind,
 			cell = u.cell, wasted = true})
+		return
+	if not _hookable(u, v):
+		# Too big or too rooted to drag: struck and stunned where it stands.
+		_emit("ability", {uid = u.uid, ability = ab.id, kind = ab.kind,
+			cell = u.cell, target_cell = v.cell})
+		_emit("hook", {uid = u.uid, target_uid = v.uid, cell = u.cell, from = v.cell, to = v.cell,
+			duration = HOOK_PULL_TIME, anchored = true})
+		var held := hook_stun_of(u, ab) * (BOSS_CHAIN_SHARE if v.boss else 1.0)
+		if held > 0.0:
+			v.stun_left = maxf(v.stun_left, held * v.hold_scale)
+			_emit("stun", {uid = v.uid, cell = v.cell, seconds = held * v.hold_scale})
+		_damage(v, hook_damage_of(u, ab), u, true)
 		return
 	var from := v.cell
 	var to := _hook_landing(u, v)
@@ -2796,7 +2836,7 @@ func can_cast(u: UnitInstance) -> bool:
 	if ab.kind == AbilityData.Kind.BANNER and has_banner_up(u):
 		# One banner at a time: the bar waits until its planted one comes down.
 		return false
-	if ab.kind == AbilityData.Kind.HOOK and hook_target(u, ab) == null:
+	if ab.kind == AbilityData.Kind.HOOK and chain_target(u, ab) == null:
 		# Nobody worth dragging in: the bar waits rather than wasting the throw.
 		return false
 	if ab.kind == AbilityData.Kind.MEND:

@@ -897,7 +897,7 @@ const UNIT_TABLE := [
 		move = 0.70, range = "MELEE", sight = 5, type = "MELEE",
 		accent = Color(0.40, 0.56, 0.64),
 		ability = &"gaff_hook", mana = 40.0,
-		note = "A brawler with a chain and a hook. When its bar fills it throws the hook at the furthest enemy it can reach and drags it all the way back to stand beside it, stunned for a moment and taking a heavy hit. Archers, casters and anything hiding behind a wall of bodies end up in the front line. It cannot hook a boss, a crystal or anything rooted to the ground, and with nothing worth pulling the bar waits.",
+		note = "A brawler with a chain and a hook. When its bar fills it throws the hook at the furthest enemy it can reach and drags it all the way back to stand beside it, stunned for a moment and taking a heavy hit. Archers, casters and anything hiding behind a wall of bodies end up in the front line. A boss or anything rooted to the ground is too big to drag, so the chain stuns it where it stands instead (a boss shrugs off most of the stun). It never chains a crystal, and with nobody in reach the bar waits.",
 	},
 ]
 

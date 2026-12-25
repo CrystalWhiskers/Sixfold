@@ -811,6 +811,10 @@ func _apply(e: Dictionary) -> void:
 			# along it in a straight, unhurried slide.
 			_view.effects().streak(_view.cell_to_pos(e.cell), _view.cell_to_pos(e.from),
 				AbilityFx.color_for(&"gaff_hook"), _fx_life(0.35))
+			if bool(e.get("anchored", false)):
+				# Too big to drag: chained and stunned where it stands.
+				_view.spawn_label(_view.cell_to_pos(e.to), "CHAINED!", AbilityFx.color_for(&"gaff_hook"))
+				return
 			_moves[int(e.target_uid)] = {
 				from = _board(e.from),
 				to = _board(e.to),

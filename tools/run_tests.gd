@@ -16200,9 +16200,26 @@ func _test_grappler() -> void:
 	var sim2 := CombatSim.new()
 	sim2.setup(b2, 3)
 	me2.mana = 1.0e6
-	_check("it will not hook a boss, a rooted unit, or what is already beside it",
+	_check("it will not DRAG a boss, a rooted unit, or what is already beside it",
 		sim2.hook_target(me2, ab) == null)
-	_check("so a full bar waits instead of wasting the throw", not sim2.can_cast(me2))
+	_check("but it chains the boss instead (a boss first): the bar is not wasted",
+		sim2.chain_target(me2, ab) == big and sim2.can_cast(me2))
+	var big_at := big.cell
+	sim2._resolve_hook(me2, ab)
+	var want := CombatSim.hook_stun_of(me2, ab) * CombatSim.BOSS_CHAIN_SHARE * big.hold_scale
+	_check("struck and stunned where it stands, for less than a normal unit (it is a boss)",
+		big.cell == big_at and is_equal_approx(big.stun_left, want)
+		and big.stun_left < CombatSim.hook_stun_of(me2, ab), "%.2f vs %.2f" % [big.stun_left, want])
+	big.current_hp = 0.0
+	big.state = UnitInstance.State.DEAD
+	b2.remove(big)
+	var bolted_hp := bolted.current_hp
+	sim2._resolve_hook(me2, ab)
+	_check("a rooted unit is chained too: full stun, no pull", bolted.cell == Vector2i(2, 4)
+		and bolted.stun_left > 0.0 and bolted.current_hp < bolted_hp)
+	b2.remove(bolted)
+	_check("with nobody to drag or chain, a full bar waits instead of wasting the throw",
+		sim2.chain_target(me2, ab) == null and not sim2.can_cast(me2))
 	BoardModel.reset_map()
 
 
