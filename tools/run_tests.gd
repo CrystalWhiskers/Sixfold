@@ -223,6 +223,7 @@ func _initialize() -> void:
 	_test_computer_ai()
 	_test_starcaller()
 	_test_bloom_difficulty()
+	_test_presets()
 	_test_fast_pathfinder_matches()
 	_test_mirror_matchup_is_fair()
 
@@ -16294,6 +16295,37 @@ func _test_bloom_difficulty() -> void:
 		bf.phase == 1 and bf.petal_state[lost[0]] == "bloomed" and bf.petal_state[lost[1]] == "bloomed"
 		and bf._buds.size() == buds_before + 2 and not _kind_events(sim, "petal_regrow").is_empty(),
 		"phase %d, states %s, buds %d -> %d" % [bf.phase, str(bf.petal_state), buds_before, bf._buds.size()])
+
+
+func _test_presets() -> void:
+	## Preset loadouts: every one is five different units the roster really has, and
+	## picking one fills a side's slots with exactly those.
+	var cat: Array[UnitData] = []
+	cat.assign((load("res://data/loadouts/roster.tres") as LoadoutData).units)
+	var all_good := LoadoutPresets.ALL.size() >= 6
+	var bad := ""
+	for p in LoadoutPresets.ALL.size():
+		var picks := LoadoutPresets.indices(cat, p)
+		var unique := {}
+		for c in picks:
+			unique[c] = true
+		if picks.size() != 5 or unique.size() != 5:
+			all_good = false
+			bad += "%s (%d) " % [LoadoutPresets.ALL[p].name, picks.size()]
+	_check("there are preset loadouts, each five different units from the roster", all_good, bad)
+	var slots: Array[int] = [0, 1, 2, 3, 4]
+	_check("a plain loadout matches no preset", LoadoutPresets.matching(slots, cat) == -1)
+	var ok := LoadoutPresets.fill(slots, cat, 2)
+	var names: PackedStringArray = []
+	for c in slots:
+		names.append(String(cat[c].id))
+	var want: PackedStringArray = []
+	for id in LoadoutPresets.ALL[2].units:
+		want.append(String(id))
+	_check("picking a preset fills the five slots with its units", ok and names == want, ", ".join(names))
+	_check("and the editor can tell which preset it is", LoadoutPresets.matching(slots, cat) == 2)
+	slots[0] = posmod(slots[0] + 1, cat.size())
+	_check("change a slot and it is no longer that preset", LoadoutPresets.matching(slots, cat) == -1)
 
 
 func _test_starcaller() -> void:

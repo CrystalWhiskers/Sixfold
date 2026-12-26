@@ -24,6 +24,7 @@ var _map_group: ButtonGroup = null
 var _chips: Array[MapChip] = []
 var _icons: Dictionary = {}
 var _detail_icon: UnitIcon = null
+var _presets: Dictionary = {}
 
 
 func _ready() -> void:
@@ -236,6 +237,18 @@ func _build_team_block(team: int) -> Control:
 	heading.add_theme_color_override("font_color", _tint(team))
 	column.add_child(heading)
 
+	# Presets: a whole loadout built round one idea, in one click.
+	var presets := OptionButton.new()
+	presets.custom_minimum_size = Vector2(0.0, 34.0)
+	presets.add_theme_font_size_override("font_size", 14)
+	presets.add_item("Preset loadouts…", 0)
+	for p in LoadoutPresets.ALL.size():
+		presets.add_item(String(LoadoutPresets.ALL[p].name), p + 1)
+		presets.set_item_tooltip(p + 1, String(LoadoutPresets.ALL[p].note))
+	presets.item_selected.connect(_on_preset.bind(team))
+	column.add_child(presets)
+	_presets[team] = presets
+
 	var rows: Array[Label] = []
 	var icons: Array[UnitIcon] = []
 	for i in GameSetup.SLOTS:
@@ -415,6 +428,12 @@ func refresh() -> void:
 		var heading_text := _heading(team)
 		var summary: Label = _summaries[team]
 		summary.text = "%s draws from: %s" % [heading_text, GameSetup.slot_summary(team)]
+		if _presets.has(team):
+			# Shows the preset the slots match, or the prompt once they have been changed.
+			var menu: OptionButton = _presets[team]
+			menu.select(GameSetup.preset_of(team) + 1)
+			var pi := GameSetup.preset_of(team)
+			menu.tooltip_text = String(LoadoutPresets.ALL[pi].note) if pi >= 0 else "Fill all five slots with a ready-made loadout."
 	_refresh_detail()
 
 
@@ -570,6 +589,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _on_cycle(team: int, index: int, step: int) -> void:
 	GameSetup.cycle_slot(team, index, step)
+	refresh()
+
+
+func _on_preset(item: int, team: int) -> void:
+	if item > 0 and GameSetup.apply_preset(team, item - 1):
+		Audio.play_select()
 	refresh()
 
 

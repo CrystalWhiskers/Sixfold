@@ -398,6 +398,19 @@ func reload_catalogue() -> void:
 	reset_slots()
 
 
+## Ready-made loadouts (LoadoutPresets), one click in the loadout editor.
+func preset_units(index: int) -> Array[int]:
+	return LoadoutPresets.indices(catalogue, index)
+
+
+func apply_preset(team: int, index: int) -> bool:
+	return LoadoutPresets.fill(slots_for(team), catalogue, index)
+
+
+func preset_of(team: int) -> int:
+	return LoadoutPresets.matching(slots_for(team), catalogue)
+
+
 func reset_slots() -> void:
 	slots.clear()
 	for team in [BoardModel.TEAM_A, BoardModel.TEAM_B]:
