@@ -13,6 +13,13 @@ extends Control
 ## opening a screen rather than two.
 
 signal closed
+## The Boss Defence setup screen (boss_setup on): Start was pressed.
+signal start_pressed
+
+## When on, this panel is the Boss Defence setup screen the menu opens on its way into
+## the mode: the boss, the difficulty and the mode's own settings, with Start and
+## Back. When off, it is the ordinary Settings screen, without those.
+var boss_setup := false
 
 const TRACK_BUTTON_SIZE := Vector2(46, 34)
 const TRACKS_PER_ROW := 6
@@ -59,6 +66,7 @@ var _scroll_slider: HSlider = null
 var _scroll_label: Label = null
 var _scroll_demo: ScrollDemo = null
 var done_button: Button = null
+var start_button: Button = null
 
 
 func _ready() -> void:
@@ -99,30 +107,47 @@ func _ready() -> void:
 	scroll.add_child(column)
 
 	var title := Label.new()
-	title.text = "Settings"
+	title.text = "Boss Defence" if boss_setup else "Settings"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	title.add_theme_font_size_override("font_size", 30)
 	column.add_child(title)
 
-	column.add_child(_build_levels())
-	column.add_child(_build_portrait_toggle())
-	column.add_child(_build_scroll())
-	column.add_child(_build_playlist())
-	column.add_child(_build_computer_level())
-	column.add_child(_build_boss_toggle())
-	column.add_child(_build_boss_choice())
-	column.add_child(_build_difficulty())
-	column.add_child(_build_army_limit_toggle())
+	if boss_setup:
+		column.add_child(_build_boss_choice())
+		column.add_child(_build_difficulty())
+		column.add_child(_build_army_limit_toggle())
+	else:
+		column.add_child(_build_levels())
+		column.add_child(_build_portrait_toggle())
+		column.add_child(_build_scroll())
+		column.add_child(_build_playlist())
+		column.add_child(_build_computer_level())
+		column.add_child(_build_boss_toggle())
 
 	var done := Button.new()
-	done.text = "Done"
+	done.text = "Back" if boss_setup else "Done"
 	done.custom_minimum_size = Vector2(200.0, 44.0)
 	done.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	done.add_theme_font_size_override("font_size", 17)
 	done.pressed.connect(Audio.play_confirm)
 	done.pressed.connect(_on_done)
-	outer.add_child(done)
+	if boss_setup:
+		var buttons := HBoxContainer.new()
+		buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+		buttons.add_theme_constant_override("separation", 16)
+		outer.add_child(buttons)
+		buttons.add_child(done)
+		var start := Button.new()
+		start.text = "Start"
+		start.custom_minimum_size = Vector2(200.0, 44.0)
+		start.add_theme_font_size_override("font_size", 17)
+		start.pressed.connect(Audio.play_confirm)
+		start.pressed.connect(func(): start_pressed.emit())
+		buttons.add_child(start)
+		start_button = start
+	else:
+		outer.add_child(done)
 	done_button = done
 
 
@@ -629,7 +654,7 @@ func _build_boss_choice() -> Control:
 	var box := VBoxContainer.new()
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", 6)
-	box.add_child(_heading("Boss defence: boss"))
+	box.add_child(_heading("Boss" if boss_setup else "Boss defence: boss"))
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 8)
@@ -649,6 +674,12 @@ func _build_boss_choice() -> Control:
 			_refresh_boss_choice())
 		row.add_child(b)
 		_boss_choice_buttons.append(b)
+	_boss_info = Label.new()
+	_boss_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_boss_info.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_boss_info.add_theme_font_size_override("font_size", 13)
+	_boss_info.add_theme_color_override("font_color", Color(0.80, 0.74, 0.62))
+	box.add_child(_boss_info)
 	_refresh_boss_choice()
 	return box
 
@@ -656,6 +687,23 @@ func _build_boss_choice() -> Control:
 func _refresh_boss_choice() -> void:
 	for i in _boss_choice_buttons.size():
 		_boss_choice_buttons[i].set_pressed_no_signal(i == GameSetup.boss_choice)
+	if _boss_info != null:
+		_boss_info.text = boss_info_text()
+	# The difficulty note speaks about the boss you picked.
+	_refresh_difficulty()
+
+
+var _boss_info: Label = null
+
+
+func boss_info_text() -> String:
+	var b := load(GameSetup.boss_path()) as BossData
+	if b == null:
+		return ""
+	var line := "%s  ·  %s health  ·  %d phases" % [b.display_name, BossStats.short(b.max_hp), b.phases.size()]
+	if not b.petals.is_empty():
+		line += "  ·  %d petals" % b.petals.size()
+	return line
 
 
 var _computer_buttons: Array[Button] = []
@@ -716,7 +764,7 @@ func _build_difficulty() -> Control:
 	var box := VBoxContainer.new()
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", 6)
-	box.add_child(_heading("Boss defence: difficulty"))
+	box.add_child(_heading("Difficulty" if boss_setup else "Boss defence: difficulty"))
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 6)
@@ -754,7 +802,7 @@ func _refresh_difficulty() -> void:
 	var level := BossDifficulty.clamp_level(GameSetup.boss_difficulty)
 	for i in _difficulty_buttons.size():
 		_difficulty_buttons[i].set_pressed_no_signal(i == level)
-	_difficulty_note.text = BossDifficulty.describe(level)
+	_difficulty_note.text = BossDifficulty.describe(level, load(GameSetup.boss_path()) as BossData)
 
 
 func _build_army_limit_toggle() -> Control:
@@ -763,7 +811,7 @@ func _build_army_limit_toggle() -> Control:
 	var box := VBoxContainer.new()
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", 6)
-	box.add_child(_heading("Boss defence: army size on the field, ability upgrades"))
+	box.add_child(_heading("Army size on the field, upgrades and income" if boss_setup else "Boss defence: army size on the field, ability upgrades"))
 	_army_button = Button.new()
 	_army_button.custom_minimum_size = Vector2(PANEL_WIDTH * 0.52, 34.0)
 	_army_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

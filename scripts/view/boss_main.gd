@@ -96,7 +96,13 @@ var barracks_hidden := false
 var _results: Control = null
 
 
+func _exit_tree() -> void:
+	Audio.boss_mix = false
+
+
 func _ready() -> void:
+	# Quieter, fewer effects and voices, so her music carries (Audio.boss_mix).
+	Audio.boss_mix = true
 	boss_data = load(GameSetup.boss_path()) as BossData
 	if boss_data == null:
 		boss_data = load(BOSS_PATH) as BossData

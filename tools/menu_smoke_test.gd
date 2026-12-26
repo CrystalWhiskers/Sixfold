@@ -860,6 +860,7 @@ func _run() -> void:
 	_check_volume_slider()
 	_check_category_sliders()
 	await _check_scroll_speed()
+	_check_boss_setup()
 	_check_boss_music()
 	_check_custom_matches()
 	_check_drawn_rounds()
@@ -1305,6 +1306,47 @@ func _check_backdrop() -> void:
 	_check("and the new one has a full board again",
 		backdrop._board.living_count_of(BoardModel.TEAM_A) > 1
 		and backdrop._board.living_count_of(BoardModel.TEAM_B) > 1)
+
+
+func _check_boss_setup() -> void:
+	print("\nBoss Defence setup screen")
+	var setup: SettingsPanel = _menu._boss_setup
+	_check("Boss Defence has its own setup screen, shut until asked for", setup != null and not setup.visible)
+	if setup == null:
+		return
+	_menu._on_boss()
+	_check("clicking Boss Defence opens it instead of starting the fight",
+		setup.visible)
+	_check("it holds the boss choice, the difficulty and the mode's settings, with Start and Back",
+		setup._boss_choice_buttons.size() == GameSetup.BOSSES.size() and setup._difficulty_buttons.size() == 5
+		and setup._army_button != null and setup.start_button != null and setup.done_button != null)
+	_check("and none of the general settings", setup._level_sliders.is_empty() and setup._track_buttons.is_empty())
+	_check("Settings itself no longer carries the boss defence options",
+		_menu._settings._boss_choice_buttons.is_empty() and _menu._settings._difficulty_buttons.is_empty())
+	var keep_boss := GameSetup.boss_choice
+	var keep_diff := GameSetup.boss_difficulty
+	setup._difficulty_buttons[4].pressed.emit()
+	setup._boss_choice_buttons[0].pressed.emit()
+	var arbiter_text := setup._difficulty_note.text
+	setup._boss_choice_buttons[1].pressed.emit()
+	var bloom_text := setup._difficulty_note.text
+	_check("the difficulty text speaks about the boss you pick",
+		arbiter_text.contains("Arbiter") and not arbiter_text.contains("petal")
+		and bloom_text.contains("Bloom") and bloom_text.contains("petal"),
+		"%s | %s" % [arbiter_text, bloom_text])
+	_check("and the boss line under the choice follows it", setup._boss_info.text.contains("Bloom"), setup._boss_info.text)
+	setup._on_done()
+	_check("Back closes it", not setup.visible)
+	GameSetup.boss_choice = keep_boss
+	GameSetup.boss_difficulty = keep_diff
+	# The boss mix: quieter, fewer effects so her music carries; the music untouched.
+	Audio.boss_mix = true
+	_check("in a boss fight, effects and voices play quieter",
+		Audio._boss_duck(Audio.SFX_BUS, Audio.Kind.COMBAT) < -5.0 and Audio._boss_duck(Audio.VOICE_BUS, Audio.Kind.COMBAT) < -5.0)
+	_check("but the interface sounds are left alone", is_zero_approx(Audio._boss_duck(Audio.SFX_BUS, Audio.Kind.UI)))
+	Audio.boss_mix = false
+	_check("and outside one, nothing changes", is_zero_approx(Audio._boss_duck(Audio.SFX_BUS, Audio.Kind.COMBAT)))
+	_check("at most a few combat sounds at once in a boss fight", Audio.BOSS_MAX_COMBAT <= 4 and Audio.BOSS_MAX_VOICE_LINES <= 1)
 
 
 func _check_scroll_speed() -> void:

@@ -4,6 +4,7 @@ const MAIN_SCENE := "res://scenes/main.tscn"
 const BOSS_SCENE := "res://scenes/boss.tscn"
 const BUTTON_SIZE := Vector2(340, 62)
 var _editor: LoadoutEditor = null
+var _boss_setup: SettingsPanel = null
 var _settings: SettingsPanel = null
 var _custom: CustomPanel = null
 var _note: Label = null
@@ -96,6 +97,13 @@ func _ready() -> void:
 
 	_settings = SettingsPanel.new()
 	add_child(_settings)
+
+	# Boss Defence opens its own setup screen first: the boss, the difficulty and the
+	# mode's settings, then Start.
+	_boss_setup = SettingsPanel.new()
+	_boss_setup.boss_setup = true
+	_boss_setup.start_pressed.connect(_start_boss)
+	add_child(_boss_setup)
 
 	_custom = CustomPanel.new()
 	# It starts the match itself rather than handing a flag back to the menu: every
@@ -206,6 +214,10 @@ func _on_loadouts() -> void:
 
 
 func _on_boss() -> void:
+	_boss_setup.open()
+
+
+func _start_boss() -> void:
 	# Its own scene: one long fight against a boss, not a match of rounds.
 	get_tree().change_scene_to_file(BOSS_SCENE)
 

@@ -44,29 +44,39 @@ static func name_of(level: int) -> String:
 	return NAMES[clamp_level(level)]
 
 
-static func describe(level: int) -> String:
-	## One line for the menu: what this step does compared with Normal.
-	var row: Dictionary = LEVELS[clamp_level(level)]
-	if clamp_level(level) == NORMAL:
+static func describe(level: int, boss: BossData = null) -> String:
+	## The menu's note: what this step does compared with Normal, about `boss` when
+	## given (her name, her real health, and her petals only if she has any).
+	level = clamp_level(level)
+	var row: Dictionary = LEVELS[level]
+	var who := boss.display_name if boss != null else "The boss"
+	if level == NORMAL:
+		if boss != null:
+			return "%s as designed: %s health." % [who, BossStats.short(boss.max_hp)]
 		return "The boss as designed."
 	var parts: PackedStringArray = []
-	parts.append("Boss health %s" % _pct(row.hp))
+	if boss != null:
+		parts.append("%s: health %s (%s)" % [who, BossStats.short(boss.max_hp * float(row.hp)), _pct(row.hp)])
+	else:
+		parts.append("Boss health %s" % _pct(row.hp))
 	parts.append("attack %s" % _pct(row.atk))
 	parts.append("summons %s" % _pct(row.summons))
 	parts.append("income %s" % _pct(row.income))
 	var line := ", ".join(parts) + "."
 	if row.attack_mode:
 		line += " Her map-wide attacks hit off her attack instead of max health, and every move hits with her full attack."
-	if float(row.pace) >= 1.0:
-		line += " Hollow Bloom: petals %s, and they bloom %d%% sooner" % [_pct(row.petals),
-			roundi((1.0 - 1.0 / float(row.pace)) * 100.0)]
-	else:
-		line += " Hollow Bloom: petals %s, and they bloom later" % _pct(row.petals)
-	if row.enhanced:
-		line += ", in their enhanced forms"
-	line += "."
-	if row.regrow:
-		line += " Every lost petal grows back at each new phase."
+	if boss == null or not boss.petals.is_empty():
+		var lead := " Her petals" if boss != null else " Hollow Bloom: petals"
+		if float(row.pace) >= 1.0:
+			line += "%s %s, and they bloom %d%% sooner" % [lead, _pct(row.petals),
+				roundi((1.0 - 1.0 / float(row.pace)) * 100.0)]
+		else:
+			line += "%s %s, and they bloom later" % [lead, _pct(row.petals)]
+		if row.enhanced:
+			line += ", in their enhanced forms"
+		line += "."
+		if row.regrow:
+			line += " Every lost petal grows back at each new phase."
 	return line
 
 

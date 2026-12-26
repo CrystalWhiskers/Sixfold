@@ -674,7 +674,53 @@ func _free_voice() -> AudioStreamPlayer:
 	return take
 
 
-func _fire(stream: AudioStream, db: float, pitch := 1.0, bus := SFX_BUS, death := false) -> void:
+## Boss defence mix. A boss fight is dozens of units swinging at once over the boss's
+## own music, and at the normal mix the effects and voices drowned the song out. While
+## `boss_mix` is on (the boss defence screen sets it), combat sounds and voices play
+## quieter and fewer of them at once; the music is left exactly as it is.
+const BOSS_SFX_DUCK_DB := -9.0
+const BOSS_VOICE_DUCK_DB := -12.0
+## At most this many combat sounds (swings, shots, crits, deaths, shields) at once.
+const BOSS_MAX_COMBAT := 3
+## At most this many death lines at once.
+const BOSS_MAX_VOICE_LINES := 1
+## The same sound is not started again within this many seconds.
+const BOSS_REPEAT_GAP := 0.09
+## What a sound is, for the boss mix: combat noise (ducked and capped), a key moment
+## of the fight (the boss's own moves, the Barracks; ducked, never capped) or the
+## interface (left alone).
+enum Kind { COMBAT, KEY, UI }
+var boss_mix := false
+var _last_start := {}
+
+
+func _boss_allows(stream: AudioStream, death: bool, kind: int) -> bool:
+	## Whether the boss mix lets this sound play now.
+	if kind != Kind.COMBAT:
+		return true
+	var now := Time.get_ticks_msec() * 0.001
+	if now - float(_last_start.get(stream, -10.0)) < BOSS_REPEAT_GAP:
+		return false
+	var playing := 0
+	for v in _voices:
+		if v.playing and int(v.get_meta("kind", Kind.UI)) == Kind.COMBAT:
+			playing += 1
+	for v in _death_voices:
+		if v.playing and v.bus == SFX_BUS:
+			playing += 1
+	if playing >= BOSS_MAX_COMBAT:
+		return false
+	_last_start[stream] = now
+	return true
+
+
+func _boss_duck(bus: String, kind: int) -> float:
+	if not boss_mix or kind == Kind.UI:
+		return 0.0
+	return BOSS_VOICE_DUCK_DB if bus == VOICE_BUS else BOSS_SFX_DUCK_DB
+
+
+func _fire(stream: AudioStream, db: float, pitch := 1.0, bus := SFX_BUS, death := false, kind := Kind.COMBAT) -> void:
 	## `bus` is what lets the voice lines be faded separately from the game's own sounds
 	## while still sharing this one pool of players. Set per PLAY rather than per player,
 	## because the pool is a ring of eight reused for everything — pinning a bus to a
@@ -682,10 +728,13 @@ func _fire(stream: AudioStream, db: float, pitch := 1.0, bus := SFX_BUS, death :
 	## through the effects fader about seven times out of eight.
 	if not enabled or stream == null:
 		return
+	if boss_mix and bus != VOICE_BUS and not _boss_allows(stream, death, kind):
+		return
 	var v := _free_death_voice() if death and not _death_voices.is_empty() else _free_voice()
 	v.bus = bus
 	v.stream = stream
-	v.volume_db = db
+	v.volume_db = db + _boss_duck(bus, kind)
+	v.set_meta("kind", kind)
 	v.pitch_scale = pitch
 	v.play()
 
@@ -720,39 +769,39 @@ func play_crit() -> void:
 
 
 func play_merge() -> void:
-	_fire(_merge, MERGE_DB)
+	_fire(_merge, MERGE_DB, 1.0, SFX_BUS, false, Kind.KEY)
 
 
 func play_promotion() -> void:
 	# Deliberately NOT layered under the merge sound at the same instant — the
 	# view spaces the proc labels after the merge label, and these follow them, so
 	# you hear "merged... and it promoted" rather than one thicker chord.
-	_fire(_promotion, PROC_DB)
+	_fire(_promotion, PROC_DB, 1.0, SFX_BUS, false, Kind.KEY)
 
 
 func play_windfall() -> void:
-	_fire(_windfall, PROC_DB)
+	_fire(_windfall, PROC_DB, 1.0, SFX_BUS, false, Kind.KEY)
 
 
 func play_confirm() -> void:
-	_fire(_confirm, CONFIRM_DB)
+	_fire(_confirm, CONFIRM_DB, 1.0, SFX_BUS, false, Kind.UI)
 
 
 func play_round_start() -> void:
-	_fire(_round_start, ROUND_START_DB)
+	_fire(_round_start, ROUND_START_DB, 1.0, SFX_BUS, false, Kind.KEY)
 
 
 func play_pickup() -> void:
-	_fire(_pickup, PICKUP_DB)
+	_fire(_pickup, PICKUP_DB, 1.0, SFX_BUS, false, Kind.UI)
 
 
 func play_boss_charge() -> void:
-	_fire(_boss_charge, BOSS_CHARGE_DB)
+	_fire(_boss_charge, BOSS_CHARGE_DB, 1.0, SFX_BUS, false, Kind.KEY)
 
 
 func play_boss_slam() -> void:
 	# A little pitch wander: Onrush lands nine of these in a row.
-	_fire(_boss_slam, BOSS_SLAM_DB, _rng.randf_range(0.95, 1.05))
+	_fire(_boss_slam, BOSS_SLAM_DB, _rng.randf_range(0.95, 1.05), SFX_BUS, false, Kind.KEY)
 
 
 func play_shade_summon() -> void:
@@ -760,21 +809,21 @@ func play_shade_summon() -> void:
 
 
 func play_recruit() -> void:
-	_fire(_recruit, RECRUIT_DB)
+	_fire(_recruit, RECRUIT_DB, 1.0, SFX_BUS, false, Kind.KEY)
 
 
 func play_upgrade() -> void:
-	_fire(_upgrade, UPGRADE_DB)
+	_fire(_upgrade, UPGRADE_DB, 1.0, SFX_BUS, false, Kind.KEY)
 
 
 func play_boss_teleport() -> void:
-	_fire(_boss_teleport, TELEPORT_DB)
+	_fire(_boss_teleport, TELEPORT_DB, 1.0, SFX_BUS, false, Kind.KEY)
 
 
 func play_select() -> void:
 	# A touch of pitch wander, because holding an arrow down fires this faster
 	# than any other sound in the game and identical repeats read as a buzz.
-	_fire(_select, SELECT_DB, _rng.randf_range(0.96, 1.04))
+	_fire(_select, SELECT_DB, _rng.randf_range(0.96, 1.04), SFX_BUS, false, Kind.UI)
 
 
 func play_death() -> void:
@@ -812,7 +861,7 @@ func play_death_voice(overkill := false) -> void:
 	## playing both would only sound like a mistake. Nor does an overkill fall
 	## back to the ordinary pool when the overkill pool is empty: the line is
 	## supposed to mean something, and a fallback would make it mean nothing.
-	if voice_lines_playing() >= MAX_VOICE_LINES:
+	if voice_lines_playing() >= (BOSS_MAX_VOICE_LINES if boss_mix else MAX_VOICE_LINES):
 		# Enough screaming at once: a wipe of twenty units is a few cries over the
 		# thumps, not a wall of them.
 		return
