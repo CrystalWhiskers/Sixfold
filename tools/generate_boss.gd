@@ -585,9 +585,12 @@ func _initialize() -> void:
 	# a Lv10 army is a few thousand health, not tens of thousands.
 	b.summon_scale_share = 0.05
 	b.enrage_minions = 0.05
-	# Wave units fresh on the field resist 90% of damage for their first 3 seconds.
-	b.spawn_protect_seconds = 3.0
-	b.spawn_protect_resist = 0.90
+	# Wave units fresh on the field get a flat guard worth 200% of their health (and never less than three of her blows),
+	# fading to nothing over their first 5 seconds; damage comes off it first.
+	b.spawn_protect_seconds = 5.0
+	b.spawn_protect_resist = 0.0
+	b.spawn_protect_hp = 2.0
+	b.spawn_protect_boss_hits = 3.0
 	b.big_hp_per_mult = 0.10
 	b.big_hp_cap = 0.90
 	b.small_move_share = 0.75

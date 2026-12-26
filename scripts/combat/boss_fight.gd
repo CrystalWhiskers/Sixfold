@@ -2361,6 +2361,31 @@ func spawn_cell(zone: int, e: Dictionary) -> Vector2i:
 
 ## uid -> when a wave unit stepped onto the field, for its spawn protection.
 var _spawned_at: Dictionary = {}
+## uid -> how much of its spawn guard has been used up.
+var _guard_used: Dictionary = {}
+
+
+func spawn_guard_full(v: UnitInstance) -> float:
+	## A fresh unit's whole spawn guard: `spawn_protect_hp` of its health, and at
+	## least `spawn_protect_boss_hits` of her blows.
+	var g := v.stat(StatModifier.Stat.MAX_HP) * data.spawn_protect_hp
+	if boss != null and data.spawn_protect_boss_hits > 0.0:
+		g = maxf(g, boss.stat(StatModifier.Stat.ATTACK_DAMAGE) * data.spawn_protect_boss_hits)
+	return g
+
+
+func spawn_guard_left(v: UnitInstance) -> float:
+	## What is left of a fresh unit's flat spawn guard: `spawn_protect_hp` of its
+	## health at the moment it lands, fading in a straight line to nothing by the end
+	## of `spawn_protect_seconds`; what it soaks comes off it too.
+	if not is_spawn_protected(v) or data.spawn_protect_hp <= 0.0:
+		return 0.0
+	var age := sim.elapsed - float(_spawned_at[v.uid])
+	# Like a shield that fades: what is left is what has not been used, but never
+	# more than the fading share of the whole.
+	var full := spawn_guard_full(v)
+	var cap := full * (1.0 - age / data.spawn_protect_seconds)
+	return clampf(minf(full - float(_guard_used.get(v.uid, 0.0)), cap), 0.0, full)
 
 
 func is_spawn_protected(v: UnitInstance) -> bool:
@@ -2371,7 +2396,15 @@ func is_spawn_protected(v: UnitInstance) -> bool:
 
 
 func shape_army_damage(amount: float, victim: UnitInstance) -> float:
-	## A wave unit just spawned resists `spawn_protect_resist` of all damage.
+	## A wave unit just spawned is protected. With `spawn_protect_hp` it has a flat
+	## guard worth that share of its health (over 100%), which fades to nothing over
+	## `spawn_protect_seconds`: damage comes off the guard first. Otherwise it resists
+	## `spawn_protect_resist` of all damage.
+	if is_spawn_protected(victim) and data.spawn_protect_hp > 0.0:
+		var left := spawn_guard_left(victim)
+		var soak := minf(amount, left)
+		_guard_used[victim.uid] = float(_guard_used.get(victim.uid, 0.0)) + soak
+		return amount - soak
 	if is_spawn_protected(victim):
 		return amount * (1.0 - clampf(data.spawn_protect_resist, 0.0, 1.0))
 	return amount

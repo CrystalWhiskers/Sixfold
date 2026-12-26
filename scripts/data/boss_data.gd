@@ -280,6 +280,12 @@ extends Resource
 ## its first `spawn_protect_seconds` on the field.
 @export var spawn_protect_seconds: float = 0.0
 @export var spawn_protect_resist: float = 0.0
+## Or a flat guard instead: this share of its health (2.0 = 200%) soaks damage first,
+## fading to nothing over `spawn_protect_seconds`. Used instead of the resist when set.
+@export var spawn_protect_hp: float = 0.0
+## And never less than this many of her own blows (her attack at the time it lands),
+## so a unit with little health still lives through her first shots.
+@export var spawn_protect_boss_hits: float = 0.0
 @export var big_hp_per_mult: float = 0.0
 @export var big_hp_cap: float = 0.0
 @export var small_move_share: float = 0.0

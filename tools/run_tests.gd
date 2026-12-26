@@ -14324,6 +14324,7 @@ func _test_boss_polish() -> void:
 		hunting != null and hunting.seeks_army)
 	var s := _boss_board([["warden", "warden", "warden", "warden"], [], []])
 	var bf: BossFight = s.bf
+	bf._spawned_at.clear()  # past its spawn guard
 	var sim: CombatSim = s.sim
 	var army: Array[UnitInstance] = []
 	for u in sim.board.units_view():
@@ -14812,17 +14813,33 @@ func _test_boss_units(_data: BossData) -> void:
 			fresh = u
 	if fresh != null:
 		fresh.shield = 0.0
+		var full := fresh.stat(StatModifier.Stat.MAX_HP)
 		var h0 := fresh.current_hp
-		simp._damage(fresh, 100.0, bfp.boss)
-		_check("a unit fresh off a wave resists 90% of what hits it",
-			bfp.is_spawn_protected(fresh) and absf((h0 - fresh.current_hp) - 100.0 * (1.0 - bfp.data.spawn_protect_resist)) < 0.5,
+		_check("a unit fresh off a wave has a flat guard worth more than its whole health",
+			bfp.is_spawn_protected(fresh) and bfp.data.spawn_protect_hp > 1.0
+			and is_equal_approx(bfp.spawn_guard_left(fresh), maxf(full * bfp.data.spawn_protect_hp, bfp.boss.stat(StatModifier.Stat.ATTACK_DAMAGE) * bfp.data.spawn_protect_boss_hits)),
+			"%.0f guard, %.0f health" % [bfp.spawn_guard_left(fresh), full])
+		_check("and never less than three of her blows, so a weak unit lives through her first shots",
+			bfp.spawn_guard_full(fresh) >= bfp.boss.stat(StatModifier.Stat.ATTACK_DAMAGE) * 3.0 - 0.5)
+		var g_full := bfp.spawn_guard_full(fresh)
+		simp._damage(fresh, full * 0.6, bfp.boss)
+		_check("so a blow of 60% of its health does not touch it, and comes off the guard",
+			is_equal_approx(fresh.current_hp, h0)
+			and absf(bfp.spawn_guard_left(fresh) - (g_full - full * 0.6)) < 1.0,
+			"%.1f taken, %.0f guard left" % [h0 - fresh.current_hp, bfp.spawn_guard_left(fresh)])
+		var g0 := bfp.spawn_guard_left(fresh)
+		simp.elapsed += bfp.data.spawn_protect_seconds * 0.5
+		var g1 := bfp.spawn_guard_left(fresh)
+		_check("the guard fades as the seconds pass", g1 < g0 and g1 > 0.0, "%.0f -> %.0f" % [g0, g1])
+		simp._damage(fresh, g1 + 10.0, bfp.boss)
+		_check("and once it is spent, the rest goes through", absf((h0 - fresh.current_hp) - 10.0) < 0.5,
 			"%.1f taken" % (h0 - fresh.current_hp))
 		simp.elapsed += bfp.data.spawn_protect_seconds + 0.1
 		fresh.shield = 0.0
 		var h1 := fresh.current_hp
 		simp._damage(fresh, 10.0, bfp.boss)
-		_check("and after a few seconds it is fair game", not bfp.is_spawn_protected(fresh)
-			and fresh.current_hp < h1 - 5.0, "%.1f taken" % (h1 - fresh.current_hp))
+		_check("and after five seconds it is fair game", not bfp.is_spawn_protected(fresh)
+			and bfp.data.spawn_protect_seconds >= 5.0 and fresh.current_hp < h1 - 5.0, "%.1f taken" % (h1 - fresh.current_hp))
 	BoardModel.reset_map()
 	# Friendly fire: her big moves hit her own summons in them; ordinary ones do not.
 	var sff := _boss_board()
@@ -14973,6 +14990,7 @@ func _test_boss_units(_data: BossData) -> void:
 	# Soul kill: what she kills does not get back up.
 	var s := _boss_board([["revenant", "pariah", "paragon", "paragon"], ["herald"], []])
 	var bf: BossFight = s.bf
+	bf._spawned_at.clear()  # past its spawn guard
 	var sim: CombatSim = s.sim
 	sim._absorb_new_units()
 	var rev: UnitInstance = null
@@ -15095,6 +15113,7 @@ func _test_boss_attacks(data: BossData) -> void:
 		stepping == data.phases.size(), "%d of %d phases" % [stepping, data.phases.size()])
 	var s := _boss_board([["warden", "warden", "warden", "warden", "warden", "warden"], [], []])
 	var bf: BossFight = s.bf
+	bf._spawned_at.clear()  # past its spawn guard
 	var sim: CombatSim = s.sim
 	var at := Vector2i(8, 10)
 	var arc: BossMove = by_id.get(&"crimson_arc", null)
@@ -15693,6 +15712,7 @@ func _test_heart_trial() -> void:
 
 	var s := _boss_board([["warden", "archer"], ["warden"], ["archer"]], bloom.duplicate(true))
 	var bf: BossFight = s.bf
+	bf._spawned_at.clear()  # past its spawn guard
 	var sim: CombatSim = s.sim
 	var barracks: Barracks = s.barracks
 	barracks.start_drop_cooldown(0, 0)
@@ -15778,6 +15798,7 @@ func _test_heart_trial() -> void:
 	var creeper := bf._spawn_minion(Vector2i(2, 8), 1.0, kinds[&"creeper"])
 	_check("a Creeper arrives burrowed (unseen)", creeper != null and creeper.is_hidden())
 	if creeper != null and army != null:
+		bf._spawned_at.clear()  # past its spawn guard
 		var h0 := army.current_hp + army.shield
 		bf.on_minion_strike(creeper, army, 100.0)
 		_check("and comes up when it strikes, with a heavy first blow", not creeper.is_hidden()
@@ -15922,6 +15943,7 @@ func _test_hollow_bloom() -> void:
 		and is_zero_approx(fmod(96.0, 60.0 / bloom.music_bpm)))
 	var s := _boss_board([["warden", "archer"], [], []], bloom.duplicate(true))
 	var bf: BossFight = s.bf
+	bf._spawned_at.clear()  # past its spawn guard
 	var sim: CombatSim = s.sim
 	sim._absorb_new_units()
 	var full := bf.boss.stat(StatModifier.Stat.MAX_HP)
@@ -15961,13 +15983,16 @@ func _test_hollow_bloom() -> void:
 	for u in sim._units:
 		if u.is_alive() and u.team == bf.player_team() and not u.structure:
 			foe = u
+	if foe != null:
+		# Lives through every petal tried on it below (it is past its spawn guard).
+		foe.current_hp = 1.0e6
 	# Her basic attack is a shot with travel time.
 	_check("she shoots: her basic attack is a projectile with travel time",
 		bf.data.bolt_basic and bf.data.bolt_range >= 4)
 	if foe != null:
 		foe.shield = 0.0
 		var h0 := foe.current_hp
-		bf.fire_bolt(foe, 100.0, 2.0)
+		bf.fire_bolt(foe, 20.0, 2.0)
 		_check("it does nothing until it lands", is_equal_approx(foe.current_hp, h0) and bf._bolts.size() == 1)
 		for k in 200:
 			bf._tick_projectiles()
@@ -16069,7 +16094,7 @@ func _test_hollow_bloom() -> void:
 		bf._tick_bloom_petals()
 		_check("blue: an aura round her hurts and slows the army near her",
 			bf.is_chilled(foe) and foe.stat(StatModifier.Stat.MOVE_TIME) > mt0 and foe.current_hp + foe.shield < hp_a,
-			"move %.2f -> %.2f" % [mt0, foe.stat(StatModifier.Stat.MOVE_TIME)])
+			"move %.2f -> %.2f, alive %s hp %.0f near %s chilled %s" % [mt0, foe.stat(StatModifier.Stat.MOVE_TIME), foe.is_alive(), foe.current_hp, near_c, bf.is_chilled(foe)])
 		sim.board.move_unit(foe, far_c)
 		for k in roundi(BossFight.AURA_SLOW_SECONDS / CombatSim.TICK) + 2:
 			bf._tick_bloom_petals()
