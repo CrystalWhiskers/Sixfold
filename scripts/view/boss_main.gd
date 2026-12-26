@@ -44,6 +44,8 @@ var _panel: BarracksPanel = null
 var _rng := RandomNumberGenerator.new()
 var _speed_idx := 1
 var _known_units := 0
+var _cmd_btns: Dictionary = {}
+var _buttons_row: HBoxContainer = null
 
 var _title: Label = null
 var _hp_bar: ProgressBar = null
@@ -316,6 +318,15 @@ func _build_ui() -> void:
 	root.add_child(buttons)
 	_fight_btn = _button("Fight", _on_fight)
 	buttons.add_child(_fight_btn)
+	# Commander abilities: shown in the Fight button's place once the fight is on.
+	_buttons_row = buttons
+	for id in BossFight.COMMAND_ORDER:
+		var cb := _button(String(BossFight.COMMANDS[id].name), use_command.bind(id))
+		cb.tooltip_text = String(BossFight.COMMANDS[id].note)
+		cb.add_theme_font_size_override("font_size", 14)
+		cb.visible = false
+		buttons.add_child(cb)
+		_cmd_btns[id] = cb
 	_speed_btn = _button("Speed x2", _cycle_speed)
 	buttons.add_child(_speed_btn)
 	_again_btn = _button("Again", _on_again)
@@ -371,6 +382,12 @@ func _on_fight() -> void:
 		return
 	phase = "fight"
 	_fight_btn.disabled = true
+	_fight_btn.visible = false
+	for b in _buttons_row.get_children():
+		if b is Button:
+			(b as Button).custom_minimum_size = Vector2(106, 54)
+	for id in _cmd_btns:
+		_cmd_btns[id].visible = true
 	_view.interactive = false
 	sim = CombatSim.new()
 	fight.attach(sim, barracks)
@@ -417,6 +434,7 @@ func _process(delta: float) -> void:
 			_known_units = sim.units_added
 		if sim.is_finished():
 			_player.live = false
+	_refresh_commands()
 	_panel.refresh_if_changed()
 	if not _rebuild_at.is_empty():
 		_crystal_line.text = _crystal_text()
@@ -603,6 +621,9 @@ func _on_event(e: Dictionary) -> void:
 			_tint_petal(int(e.index), "bloomed")
 			_status.text = "%s blooms: %s. Destroy its bud on the field to wither it!" % [
 				String(e.name), String(e.get("note", ""))]
+		"commander":
+			var cc := Color(1.0, 0.45, 0.35) if String(e.command) == "rally" else (Color(1.0, 0.85, 0.4) if String(e.command) == "bulwark" else Color(0.6, 0.85, 1.0))
+			announce(String(e.name).to_upper() + "!", String(BossFight.COMMANDS[StringName(e.command)].note), cc, 1.6)
 		"petal_regrow":
 			announce("HER PETALS REGROW", "%d lost petal%s bloom again — destroy the buds again!" % [int(e.count),
 				"" if int(e.count) == 1 else "s"], Color(1.0, 0.45, 0.55), 2.6)
@@ -929,6 +950,29 @@ func _cycle_speed() -> void:
 	_speed_idx = (_speed_idx + 1) % SPEEDS.size()
 	_player.speed = SPEEDS[_speed_idx]
 	_speed_btn.text = "Speed x%d" % int(SPEEDS[_speed_idx])
+
+
+func use_command(id: StringName) -> bool:
+	## A commander ability button: fires it if it is ready.
+	if phase != "fight" or fight == null or sim == null:
+		return false
+	if not fight.use_command(id):
+		_status.text = "%s is not ready yet (%ds)." % [String(BossFight.COMMANDS[id].name), ceili(fight.command_cooldown_left(id))]
+		return false
+	return true
+
+
+func _refresh_commands() -> void:
+	if fight == null or sim == null:
+		return
+	for id in _cmd_btns:
+		var b: Button = _cmd_btns[id]
+		var left := fight.command_cooldown_left(id)
+		var nm := String(BossFight.COMMANDS[id].name)
+		var txt := nm if left <= 0.0 else "%s %ds" % [nm, ceili(left)]
+		if b.text != txt:
+			b.text = txt
+		b.disabled = left > 0.0 or sim.is_finished()
 
 
 func _on_again() -> void:

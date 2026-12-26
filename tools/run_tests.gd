@@ -224,6 +224,7 @@ func _initialize() -> void:
 	_test_starcaller()
 	_test_bloom_difficulty()
 	_test_presets()
+	_test_commanders()
 	_test_fast_pathfinder_matches()
 	_test_mirror_matchup_is_fair()
 
@@ -16351,6 +16352,53 @@ func _test_presets() -> void:
 	_check("and the editor can tell which preset it is", LoadoutPresets.matching(slots, cat) == 2)
 	slots[0] = posmod(slots[0] + 1, cat.size())
 	_check("change a slot and it is no longer that preset", LoadoutPresets.matching(slots, cat) == -1)
+
+
+func _test_commanders() -> void:
+	## Boss defence commander abilities: Rally, Reinforce, Bulwark, each on a cooldown.
+	var s := _boss_board([["warden", "archer"], ["lancer"], ["vexer"]])
+	var bf: BossFight = s.bf
+	var sim: CombatSim = s.sim
+	sim._absorb_new_units()
+	bf._spawned_at.clear()  # past its spawn guard
+	var foe: UnitInstance = null
+	for u in sim._units:
+		if u.is_alive() and u.team == bf.player_team() and not u.structure:
+			foe = u
+	_check("commanders: three abilities, all ready at the start",
+		BossFight.COMMAND_ORDER.size() == 3 and bf.command_ready(&"rally") and bf.command_ready(&"reinforce")
+		and bf.command_ready(&"bulwark"))
+	var atk0 := foe.stat(StatModifier.Stat.ATTACK_DAMAGE)
+	var spd0 := foe.stat(StatModifier.Stat.ATTACK_SPEED)
+	_check("Rally goes off", bf.use_command(&"rally") and not _kind_events(sim, "commander").is_empty())
+	_check("and the whole army rages: +50% attack and attack speed",
+		is_equal_approx(foe.stat(StatModifier.Stat.ATTACK_DAMAGE), atk0 * 1.5)
+		and foe.stat(StatModifier.Stat.ATTACK_SPEED) > spd0 * 1.4,
+		"%.1f -> %.1f" % [atk0, foe.stat(StatModifier.Stat.ATTACK_DAMAGE)])
+	_check("and then it is on cooldown", not bf.use_command(&"rally") and bf.command_cooldown_left(&"rally") > 50.0)
+	for k in int(6.5 / CombatSim.TICK):
+		bf._tick_commands()
+	_check("the rage wears off after 6 seconds", is_equal_approx(foe.stat(StatModifier.Stat.ATTACK_DAMAGE), atk0)
+		and not bf.is_rallied())
+	var waves0 := bf.waves
+	bf.wave_left = 3.0
+	_check("Reinforce sends a wave at once and starts the wave clock again",
+		bf.use_command(&"reinforce") and bf.waves == waves0 + 1 and is_equal_approx(bf.wave_left, bf.data.wave_seconds))
+	foe.shield = 0.0
+	var h0 := foe.current_hp
+	var c: UnitInstance = bf.crystals[0]
+	var ch0 := c.current_hp
+	_check("Bulwark goes off", bf.use_command(&"bulwark"))
+	sim._damage(foe, 50.0, bf.boss)
+	sim._damage(c, 50.0, bf.boss)
+	_check("and nothing hurts the army or its crystals while it lasts",
+		is_equal_approx(foe.current_hp, h0) and is_equal_approx(c.current_hp, ch0),
+		"%.0f -> %.0f, crystal %.0f -> %.0f" % [h0, foe.current_hp, ch0, c.current_hp])
+	for k in int(3.5 / CombatSim.TICK):
+		bf._tick_commands()
+	sim._damage(foe, 50.0, bf.boss)
+	_check("then after 3 seconds it is over", foe.current_hp < h0, "%.0f -> %.0f" % [h0, foe.current_hp])
+	BoardModel.reset_map()
 
 
 func _test_starcaller() -> void:

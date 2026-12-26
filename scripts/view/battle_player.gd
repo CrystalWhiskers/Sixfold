@@ -213,6 +213,22 @@ func _apply(e: Dictionary) -> void:
 		"boss_splash":
 			_view.effects().ring(_board(e.cell) * _view.tile_size, _view.tile_size * 0.3,
 				_view.tile_size * (float(e.radius) + 0.6), Color(1.0, 0.55, 0.15), _fx_life(0.4))
+		"commander":
+			# A commander ability: every tile the army stands on lights up for as long
+			# as it lasts (red for Rally, gold for Bulwark), and a word over each unit.
+			var col := Color(1.0, 0.35, 0.25, 0.32) if String(e.command) == "rally" else Color(1.0, 0.85, 0.35, 0.34)
+			var cells: Array = []
+			for uid in _view._views:
+				var v: UnitView = _view._views[uid]
+				if v == null or v.unit == null or v.unit.team != BoardModel.TEAM_B or v.unit.structure or not v.unit.is_alive():
+					continue
+				var b: Vector2 = _pos.get(uid, _board(v.unit.cell))
+				var c := Vector2i(floori(b.x), floori(b.y))
+				cells.append(c)
+				if String(e.command) != "reinforce":
+					_view.spawn_label(b * _view.tile_size, String(e.name).to_upper() + "!", Color(col, 1.0))
+			if float(e.seconds) > 0.0 and not cells.is_empty():
+				_view.flash_cells(cells, col, float(e.seconds) / maxf(speed, 0.01))
 		"boss_aura":
 			var acol: Color = e.get("color", Color(0.25, 0.45, 1.0))
 			_view.effects().ring(_at(int(e.uid), e.cell), _view.tile_size * (float(e.radius) + 0.6),

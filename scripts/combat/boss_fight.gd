@@ -130,6 +130,8 @@ func army_level() -> float:
 func shape_crystal_damage(amount: float, source: UnitInstance, crystal: UnitInstance = null) -> float:
 	## Her own blow on a crystal deals a fixed `crystal_hit_damage`; an accidental chip
 	## from a big move keeps its own small, capped amount.
+	if bulwark_left > 0.0:
+		return 0.0
 	if _loop_striking:
 		return data.loop_strike_damage
 	if _crystal_accident or source != boss or data.crystal_hit_damage <= 0.0:
@@ -2070,8 +2072,8 @@ func _strike() -> void:
 	var doomed := doom
 	var executed: Array[Vector2i] = []
 	for v in victims:
-		if doomed > 0 and v.data.tier >= doomed:
-			# Her execution: the army's best die outright where they stand.
+		if doomed > 0 and v.data.tier >= doomed and bulwark_left <= 0.0:
+			# Her execution (Bulwark holds it off too): the army's best die outright where they stand.
 			executed.append(v.cell)
 			_soul_blow = true
 			_executing = true
@@ -2215,6 +2217,7 @@ func tick() -> void:
 	_tick_summon_tricks()
 	_tick_trial()
 	_tick_song()
+	_tick_commands()
 	_wander_left -= CombatSim.TICK
 	_refresh_upgrades()
 	_check_crystals()
@@ -2244,6 +2247,86 @@ func _check_crystals() -> void:
 	# The armies merge now, not at the next wave: the centre is under attack.
 	send_wave()
 	wave_left = data.wave_seconds
+
+
+# --- Commander abilities ---------------------------------------------------------
+#
+# Three buttons the player presses during the fight, each on its own cooldown and
+# none costing Supply: a short rage for the whole army, a wave sent at once, and a
+# moment where nothing can hurt the army. They are the decisions a maxed-out army
+# still has to make — when to spend them.
+
+const COMMANDS := {
+	&"rally": {name = "Rally", note = "Your whole army rages: +50% attack and attack speed for 6 seconds.",
+		cooldown = 60.0, seconds = 6.0, boost = 0.5},
+	&"reinforce": {name = "Reinforce", note = "The next wave arrives now, and the wave clock starts again.",
+		cooldown = 90.0},
+	&"bulwark": {name = "Bulwark", note = "Nothing can hurt your army (crystals included) for 3 seconds.",
+		cooldown = 75.0, seconds = 3.0},
+}
+const COMMAND_ORDER: Array[StringName] = [&"rally", &"reinforce", &"bulwark"]
+## Each command's first use is open from the start of the fight.
+var _command_ready_at := {}
+var _rally_left := 0.0
+var _rally_mods: Array = []
+var bulwark_left := 0.0
+
+
+func command_cooldown_left(id: StringName) -> float:
+	return maxf(float(_command_ready_at.get(id, 0.0)) - sim.elapsed, 0.0)
+
+
+func command_ready(id: StringName) -> bool:
+	return COMMANDS.has(id) and command_cooldown_left(id) <= 0.0 and boss != null \
+		and boss.is_alive() and not sim.is_finished()
+
+
+func use_command(id: StringName) -> bool:
+	## Fires a commander ability if it is off cooldown. True when it went off.
+	if not command_ready(id):
+		return false
+	var c: Dictionary = COMMANDS[id]
+	_command_ready_at[id] = sim.elapsed + float(c.cooldown)
+	match id:
+		&"rally":
+			_end_rally()
+			_rally_left = float(c.seconds)
+			for u in sim._units:
+				if u.is_alive() and u.team == player_team() and not u.structure:
+					var a := StatModifier.make(StatModifier.Stat.ATTACK_DAMAGE, StatModifier.Mode.PERCENT, float(c.boost))
+					var s := StatModifier.make(StatModifier.Stat.ATTACK_SPEED, StatModifier.Mode.PERCENT, float(c.boost))
+					u.add_battle_modifier(a)
+					u.add_battle_modifier(s)
+					_rally_mods.append([u, a, s])
+		&"reinforce":
+			wave_left = data.wave_seconds
+			send_wave()
+		&"bulwark":
+			bulwark_left = float(c.seconds)
+	sim._emit("commander", {command = id, name = c.name, cell = boss.cell,
+		seconds = float(c.get("seconds", 0.0)), cooldown = float(c.cooldown)})
+	return true
+
+
+func _end_rally() -> void:
+	for r in _rally_mods:
+		var u: UnitInstance = r[0]
+		u.battle_modifiers.erase(r[1])
+		u.battle_modifiers.erase(r[2])
+	_rally_mods.clear()
+
+
+func _tick_commands() -> void:
+	if _rally_left > 0.0:
+		_rally_left -= CombatSim.TICK
+		if _rally_left <= 0.0:
+			_end_rally()
+	if bulwark_left > 0.0:
+		bulwark_left = maxf(bulwark_left - CombatSim.TICK, 0.0)
+
+
+func is_rallied() -> bool:
+	return _rally_left > 0.0
 
 
 # --- Waves --------------------------------------------------------------------
@@ -2400,6 +2483,9 @@ func shape_army_damage(amount: float, victim: UnitInstance) -> float:
 	## guard worth that share of its health (over 100%), which fades to nothing over
 	## `spawn_protect_seconds`: damage comes off the guard first. Otherwise it resists
 	## `spawn_protect_resist` of all damage.
+	if bulwark_left > 0.0:
+		# Bulwark: nothing gets through.
+		return 0.0
 	if is_spawn_protected(victim) and data.spawn_protect_hp > 0.0:
 		var left := spawn_guard_left(victim)
 		var soak := minf(amount, left)
