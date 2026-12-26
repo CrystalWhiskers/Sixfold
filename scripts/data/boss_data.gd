@@ -173,6 +173,14 @@ extends Resource
 ## Her petals bloom in a random order (the timings stay the same).
 @export var petal_random_order: bool = false
 @export var trial_fail_petal: bool = false
+## Difficulty (BossDifficulty) for a boss with petals. Every petal's strength is
+## multiplied by `petal_power_mult`; `petal_enhanced` gives each its stronger form
+## (more Nova rays, a third Twin shot, a wider Burst, an extra Far-Shot, a wider and
+## longer Wilting aura); and with `petal_regrow_on_phase` every withered petal grows
+## back, bud and all, as each new phase begins.
+@export var petal_power_mult: float = 1.0
+@export var petal_enhanced: bool = false
+@export var petal_regrow_on_phase: bool = false
 ## The id her ordinary summons (the ones her ward counts) are given; "" for the
 ## Crimson Shade.
 @export var minion_id: StringName = &""

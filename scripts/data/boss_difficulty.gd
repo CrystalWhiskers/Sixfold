@@ -13,16 +13,26 @@ extends RefCounted
 ##   attack_mode  her map-wide moves stop taking a share of max health and hit off her
 ##                attack instead (full attack, which grows all fight), and her ordinary
 ##                moves hit with her whole attack rather than 75% of it
+##   petals       (a boss with petals, the Hollow Bloom) how strong each petal is
+##   pace         how much sooner they bloom: 1.5 means after two thirds of the time
+##                and two thirds of the health lost
+##   enhanced     every petal in its stronger form (BossData.petal_enhanced)
+##   regrow       every lost petal grows back at each new phase
 
 const NAMES := ["Easy", "Normal", "Hard", "Brutal", "Nightmare"]
 const NORMAL := 1
 
 const LEVELS := [
-	{hp = 0.6, atk = 0.8, summons = 0.75, income = 1.25, attack_mode = false},
-	{hp = 1.0, atk = 1.0, summons = 1.0, income = 1.0, attack_mode = false},
-	{hp = 1.3, atk = 1.2, summons = 1.25, income = 0.85, attack_mode = false},
-	{hp = 1.6, atk = 1.4, summons = 1.5, income = 0.7, attack_mode = true},
-	{hp = 2.0, atk = 1.6, summons = 2.0, income = 0.55, attack_mode = true},
+	{hp = 0.6, atk = 0.8, summons = 0.75, income = 1.25, attack_mode = false,
+		petals = 0.8, pace = 0.85, enhanced = false, regrow = false},
+	{hp = 1.0, atk = 1.0, summons = 1.0, income = 1.0, attack_mode = false,
+		petals = 1.0, pace = 1.0, enhanced = false, regrow = false},
+	{hp = 1.3, atk = 1.2, summons = 1.25, income = 0.85, attack_mode = false,
+		petals = 1.25, pace = 1.25, enhanced = true, regrow = false},
+	{hp = 1.6, atk = 1.4, summons = 1.5, income = 0.7, attack_mode = true,
+		petals = 1.5, pace = 1.5, enhanced = true, regrow = false},
+	{hp = 2.0, atk = 1.6, summons = 2.0, income = 0.55, attack_mode = true,
+		petals = 1.75, pace = 1.75, enhanced = true, regrow = true},
 ]
 
 
@@ -47,6 +57,16 @@ static func describe(level: int) -> String:
 	var line := ", ".join(parts) + "."
 	if row.attack_mode:
 		line += " Her map-wide attacks hit off her attack instead of max health, and every move hits with her full attack."
+	if float(row.pace) >= 1.0:
+		line += " Hollow Bloom: petals %s, and they bloom %d%% sooner" % [_pct(row.petals),
+			roundi((1.0 - 1.0 / float(row.pace)) * 100.0)]
+	else:
+		line += " Hollow Bloom: petals %s, and they bloom later" % _pct(row.petals)
+	if row.enhanced:
+		line += ", in their enhanced forms"
+	line += "."
+	if row.regrow:
+		line += " Every lost petal grows back at each new phase."
 	return line
 
 
@@ -79,4 +99,18 @@ static func apply(base: BossData, level: int) -> BossData:
 	if row.attack_mode:
 		d.attack_mode = true
 		d.small_move_share = 1.0
+	if not base.petals.is_empty():
+		d.petal_power_mult = base.petal_power_mult * float(row.petals)
+		d.petal_enhanced = bool(row.enhanced)
+		d.petal_regrow_on_phase = bool(row.regrow)
+		var pace := float(row.pace)
+		var grown: Array[BossPetal] = []
+		for bp in base.petals:
+			# Its own copy: the timings change, and the file on disk must not.
+			var np: BossPetal = bp.duplicate(true)
+			np.bloom_at_hp = 1.0 - (1.0 - bp.bloom_at_hp) / pace
+			if bp.bloom_time >= 0.0:
+				np.bloom_time = bp.bloom_time / pace
+			grown.append(np)
+		d.petals = grown
 	return d

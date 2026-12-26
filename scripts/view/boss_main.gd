@@ -373,7 +373,7 @@ func _on_fight() -> void:
 	units = sim.unit_map()
 	for u in sim._pending_units:
 		units[u.uid] = u
-	_known_units = units.size()
+	_known_units = sim.units_added
 	_view.rebuild()
 	_player.speed = SPEEDS[_speed_idx]
 	_player.live = true
@@ -403,12 +403,12 @@ func _process(delta: float) -> void:
 		# Supply runs on the clock the player is watching, not the simulation's.
 		barracks.tick(delta * _player.speed)
 		sim.step_until(_player.clock() + LEAD)
-		if sim._units.size() + sim._pending_units.size() != _known_units:
+		if sim.units_added != _known_units or not sim._pending_units.is_empty():
 			for u in sim._units:
 				units[u.uid] = u
 			for u in sim._pending_units:
 				units[u.uid] = u
-			_known_units = sim._units.size() + sim._pending_units.size()
+			_known_units = sim.units_added
 		if sim.is_finished():
 			_player.live = false
 	_panel.refresh_if_changed()
@@ -597,6 +597,9 @@ func _on_event(e: Dictionary) -> void:
 			_tint_petal(int(e.index), "bloomed")
 			_status.text = "%s blooms: %s. Destroy its bud on the field to wither it!" % [
 				String(e.name), String(e.get("note", ""))]
+		"petal_regrow":
+			announce("HER PETALS REGROW", "%d lost petal%s bloom again — destroy the buds again!" % [int(e.count),
+				"" if int(e.count) == 1 else "s"], Color(1.0, 0.45, 0.55), 2.6)
 		"petal_wither":
 			_tint_petal(int(e.index), "withered")
 			_status.text = "%s withers — its power is gone, and %s reels." % [String(e.name),
@@ -1358,9 +1361,9 @@ func petal_hud_text() -> String:
 			BossPetal.Kind.POLLEN:
 				what = "%d seedlings every %ds · %d sprouted" % [roundi(p.power), roundi(p.period), roundi(done)]
 			BossPetal.Kind.NOVA:
-				what = "%d piercing shots all round every %ds · %d fired" % [roundi(p.power) + 2 * fight.enrage_stacks, roundi(p.period), roundi(done)]
+				what = "%d piercing shots all round every %ds · %d fired" % [fight.nova_rays(), roundi(p.period), roundi(done)]
 			BossPetal.Kind.MULTISHOT:
-				what = "every projectile doubled, +%d%% crit · %d extra" % [roundi(fight.boss_crit_bonus(fight.boss) * 100.0), roundi(done)]
+				what = "every projectile %s, +%d%% crit · %d extra" % ["tripled" if fight.shot_count() > 2 else "doubled", roundi(fight.boss_crit_bonus(fight.boss) * 100.0), roundi(done)]
 			BossPetal.Kind.MEND:
 				what = "heals %.1f%%/s · %s mended" % [p.power * fight.rage_mult() * 100.0, _short(done)]
 			BossPetal.Kind.SPLASH:
@@ -1375,7 +1378,12 @@ func petal_hud_text() -> String:
 		parts.append("[color=#%s]● %s[/color] %s" % [hex, p.display_name.replace(" Petal", ""), what])
 	var head := "Petals %d/%d" % [fight.petals_bloomed(), fight.petal_count()]
 	if fight.enrage_stacks > 0:
-		head += " [color=#ff5a4a][b]RAGE x%.2f[/b][/color]" % fight.rage_mult()
+		# Her enrage (rage) surges strengthen every petal.
+		head += " [color=#ff5a4a][b]ENRAGED ×%d: petals +%d%%[/b][/color]" % [fight.enrage_stacks,
+			roundi(BossFight.RAGE_PETAL_SCALE * fight.enrage_stacks * 100.0)]
+	if boss_data.petal_enhanced:
+		# The difficulty: her stronger petals.
+		head += " [color=#ffb0d0][b]ENHANCED ×%.2f[/b][/color]" % boss_data.petal_power_mult
 	if parts.is_empty() and next_at < INF and _player != null:
 		return "%s  ·  the first blooms in %s" % [head, _mmss(maxf(next_at - _player.clock(), 0.0))]
 	return head + ":  " + "   ".join(parts)

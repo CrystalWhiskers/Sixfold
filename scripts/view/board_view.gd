@@ -653,6 +653,7 @@ func spawn_label(world: Vector2, text: String, color: Color) -> void:
 
 func _process(delta: float) -> void:
 	var busy := false
+	_update_ground(delta)
 
 	var si := _shots.size() - 1
 	while si >= 0:
@@ -902,9 +903,65 @@ func is_dragging() -> bool:
 	return _drag_uid >= 0
 
 
-func _draw() -> void:
-	var size := board_size()
+# --- The floor, drawn once -------------------------------------------------------
+#
+# The tiles, the zones, the flower and the grid are the same frame after frame, but
+# a battle redraws the board every frame for its shots and flashes, and repainting
+# every tile with them cost close to half of each frame. During a battle the floor
+# is drawn on a layer of its own behind everything, and repainted only when how it
+# looks changes (or every half second, for the odd wall that breaks).
 
+## Where the floor functions draw: this board, or the floor layer while it paints.
+var _cv: CanvasItem = self
+var _ground: Node2D = null
+var _ground_sig := 0
+var _ground_age := 0.0
+const GROUND_REFRESH := 0.5
+
+
+func _ground_cached() -> bool:
+	return playback and _drag_uid < 0
+
+
+func _ground_signature() -> int:
+	return [tile_size, ground_alpha, water_voids, petal_tints, heart_tint, flower_shapes.size(),
+		flower_heart, zone_colors, player_team, board != null].hash()
+
+
+func _update_ground(delta: float) -> void:
+	if not _ground_cached():
+		if _ground != null and _ground.visible:
+			_ground.visible = false
+		return
+	if _ground == null:
+		_ground = Node2D.new()
+		_ground.name = "Floor"
+		_ground.show_behind_parent = true
+		_ground.draw.connect(_paint_ground)
+		add_child(_ground)
+		move_child(_ground, 0)
+		_ground_sig = 0
+	if not _ground.visible:
+		_ground.visible = true
+		_ground_sig = 0
+	_ground_age += delta
+	var sig := _ground_signature()
+	if sig != _ground_sig or _ground_age >= GROUND_REFRESH:
+		_ground_sig = sig
+		_ground_age = 0.0
+		_ground.queue_redraw()
+
+
+func _paint_ground() -> void:
+	_cv = _ground
+	_draw_tiles()
+	_draw_zones()
+	_draw_flower()
+	_draw_grid()
+	_cv = self
+
+
+func _draw_tiles() -> void:
 	for y in BoardModel.HEIGHT:
 		for x in BoardModel.WIDTH:
 			var cell := Vector2i(x, y)
@@ -914,18 +971,18 @@ func _draw() -> void:
 				if water_voids:
 					# A still pond: dark water with a pale ripple.
 					var pond := Rect2(Vector2(x, y) * tile_size, Vector2(tile_size, tile_size))
-					draw_rect(pond, Color(0.10, 0.22, 0.28, ground_alpha), true)
-					draw_arc(pond.get_center(), tile_size * 0.28, 0.3, 2.6, 12,
+					_cv.draw_rect(pond, Color(0.10, 0.22, 0.28, ground_alpha), true)
+					_cv.draw_arc(pond.get_center(), tile_size * 0.28, 0.3, 2.6, 12,
 						Color(0.55, 0.80, 0.85, 0.5), 1.2)
 				elif not flower_shapes.is_empty():
 					# Round a flower field, the outside is veiled so the flower stands out.
-					draw_rect(Rect2(Vector2(x, y) * tile_size, Vector2(tile_size, tile_size)),
+					_cv.draw_rect(Rect2(Vector2(x, y) * tile_size, Vector2(tile_size, tile_size)),
 						FLOWER_VEIL, true)
 				continue
 			var r := Rect2(Vector2(x, y) * tile_size, Vector2(tile_size, tile_size))
 			var tc := _tile_color(cell)
 			tc.a *= ground_alpha
-			draw_rect(r, tc, true)
+			_cv.draw_rect(r, tc, true)
 			if BoardModel.is_wall(cell):
 				_draw_wall(r, BoardModel.is_breakable(cell),
 					BoardModel.wall_fraction(cell))
@@ -936,9 +993,21 @@ func _draw() -> void:
 			elif BoardModel.is_gate(cell):
 				_draw_gate(r)
 
+
+func _draw() -> void:
+	var size := board_size()
+	# The floor layer, once it is up, paints the floor; until then, this does.
+	var cached := _ground_cached() and _ground != null and _ground.visible
+	if _ground_cached() and not cached:
+		set_process(true)
+	elif not _ground_cached() and _ground != null and _ground.visible:
+		_ground.visible = false
+	if not cached:
+		_draw_tiles()
 	_draw_aura_zones()
-	_draw_zones()
-	_draw_flower()
+	if not cached:
+		_draw_zones()
+		_draw_flower()
 	_draw_fuse_marks()
 
 	if _drag_uid >= 0 and board != null:
@@ -966,7 +1035,8 @@ func _draw() -> void:
 			COL_HOVER, true)
 	_draw_attack_range()
 
-	_draw_grid()
+	if not cached:
+		_draw_grid()
 	_draw_barriers()
 
 	# On a map with no divider the halves simply meet, so there is one line to
@@ -1158,7 +1228,7 @@ func _draw_grid() -> void:
 			var cell := Vector2i(x, y)
 			if BoardModel.is_void(cell):
 				continue
-			draw_rect(Rect2(Vector2(x, y) * tile_size,
+			_cv.draw_rect(Rect2(Vector2(x, y) * tile_size,
 				Vector2(tile_size, tile_size)), COL_GRID, false, 1.0)
 
 
@@ -1166,21 +1236,21 @@ func _draw_wall(r: Rect2, breakable := false, left := 1.0) -> void:
 	if water_voids and not breakable:
 		# The garden: a hedge, not a rock — a dark green bush of leaves.
 		var c := r.get_center()
-		draw_rect(r.grow(-2.0), Color(0.14, 0.30, 0.16), true)
+		_cv.draw_rect(r.grow(-2.0), Color(0.14, 0.30, 0.16), true)
 		for k in 5:
 			var a := TAU * float(k) / 5.0 + 0.4
-			draw_circle(c + Vector2(cos(a), sin(a)) * tile_size * 0.2, tile_size * 0.17,
+			_cv.draw_circle(c + Vector2(cos(a), sin(a)) * tile_size * 0.2, tile_size * 0.17,
 				Color(0.22, 0.45, 0.22))
-		draw_circle(c, tile_size * 0.16, Color(0.30, 0.55, 0.28))
-		draw_circle(c + Vector2(tile_size * 0.12, -tile_size * 0.1), tile_size * 0.05, Color(0.85, 0.55, 0.70))
+		_cv.draw_circle(c, tile_size * 0.16, Color(0.30, 0.55, 0.28))
+		_cv.draw_circle(c + Vector2(tile_size * 0.12, -tile_size * 0.1), tile_size * 0.05, Color(0.85, 0.55, 0.70))
 		return
-	draw_rect(r.grow(-2.0), COL_WALL, true)
-	draw_rect(r.grow(-2.0), COL_WALL_EDGE, false, 2.0)
+	_cv.draw_rect(r.grow(-2.0), COL_WALL, true)
+	_cv.draw_rect(r.grow(-2.0), COL_WALL_EDGE, false, 2.0)
 	var step := tile_size * 0.28
 	var i := 1
 	while i * step < tile_size:
 		var d := i * step
-		draw_line(r.position + Vector2(d, 0.0), r.position + Vector2(0.0, d),
+		_cv.draw_line(r.position + Vector2(d, 0.0), r.position + Vector2(0.0, d),
 			Color(COL_WALL_EDGE, 0.35), 1.0)
 		i += 1
 	if not breakable:
@@ -1192,11 +1262,11 @@ func _draw_wall(r: Rect2, breakable := false, left := 1.0) -> void:
 	var inner := r.grow(-2.0)
 	for k in 3:
 		var y := inner.position.y + inner.size.y * (float(k) + 1.0) / 4.0
-		draw_line(Vector2(inner.position.x, y), Vector2(inner.end.x, y), seam, 1.5)
+		_cv.draw_line(Vector2(inner.position.x, y), Vector2(inner.end.x, y), seam, 1.5)
 	for k in 2:
 		var y0 := inner.position.y + inner.size.y * (float(k) * 2.0 + 1.0) / 4.0
 		var x := inner.get_center().x
-		draw_line(Vector2(x, y0), Vector2(x, y0 + inner.size.y * 0.25), seam, 1.5)
+		_cv.draw_line(Vector2(x, y0), Vector2(x, y0 + inner.size.y * 0.25), seam, 1.5)
 	if left >= 0.999:
 		return
 	# Damage eats the wall from the top down, so a tile that is nearly through
@@ -1204,8 +1274,8 @@ func _draw_wall(r: Rect2, breakable := false, left := 1.0) -> void:
 	# Somebody digging is the most important thing on the board while it happens.
 	var gone := inner.size.y * (1.0 - clampf(left, 0.0, 1.0))
 	var hole := Rect2(inner.position, Vector2(inner.size.x, gone))
-	draw_rect(hole, _tile_color(Vector2i(-1, -1)), true)
-	draw_line(Vector2(inner.position.x, inner.position.y + gone),
+	_cv.draw_rect(hole, _tile_color(Vector2i(-1, -1)), true)
+	_cv.draw_line(Vector2(inner.position.x, inner.position.y + gone),
 		Vector2(inner.end.x, inner.position.y + gone),
 		Color(0.92, 0.74, 0.42, 0.95), 2.0)
 
@@ -1217,7 +1287,7 @@ func _draw_high(r: Rect2) -> void:
 	var h := tile_size * 0.13
 	for k in 2:
 		var lift := mid.y + h * 1.6 * (float(k) - 0.5)
-		draw_polyline([
+		_cv.draw_polyline([
 			Vector2(mid.x - w, lift + h),
 			Vector2(mid.x, lift - h),
 			Vector2(mid.x + w, lift + h),
@@ -1231,7 +1301,7 @@ func _draw_stairs(r: Rect2) -> void:
 	var inset := tile_size * 0.22
 	for k in 3:
 		var y := r.position.y + tile_size * (0.32 + 0.18 * float(k))
-		draw_line(Vector2(r.position.x + inset, y),
+		_cv.draw_line(Vector2(r.position.x + inset, y),
 			Vector2(r.end.x - inset, y), COL_STAIRS_MARK, 2.0)
 
 
@@ -1241,7 +1311,7 @@ func _draw_gate(r: Rect2) -> void:
 	# be telling the player something untrue.
 	var centre := r.position + Vector2(tile_size, tile_size) * 0.5
 	for k in 3:
-		draw_arc(centre, tile_size * (0.16 + 0.11 * float(k)), 0.0, TAU, 24,
+		_cv.draw_arc(centre, tile_size * (0.16 + 0.11 * float(k)), 0.0, TAU, 24,
 			Color(COL_GATE_MARK, COL_GATE_MARK.a * (0.9 - 0.2 * float(k))), 1.6)
 
 
@@ -1309,21 +1379,21 @@ func _draw_flower() -> void:
 			# Kept on the board: the outer petals would otherwise poke past its edges.
 			pts.append((p * tile_size).clamp(Vector2.ZERO, full))
 		var tint: Color = petal_tints[i] if i < petal_tints.size() else Color(1, 1, 1, 0.1)
-		draw_colored_polygon(pts, tint)
+		_cv.draw_colored_polygon(pts, tint)
 		var rim := tint
 		rim.a = 0.95 if tint.a > 0.3 else 0.55
 		var closed := pts.duplicate()
 		closed.append(pts[0])
-		draw_polyline(closed, rim, 3.0, true)
+		_cv.draw_polyline(closed, rim, 3.0, true)
 		# The midrib: base to tip, down the middle of the petal.
 		var half := pts.size() / 2
 		var rib := rim
 		rib.a *= 0.5
-		draw_line(pts[0].lerp(pts[pts.size() - 1], 0.5), pts[half - 1].lerp(pts[half], 0.5), rib, 2.0, true)
+		_cv.draw_line(pts[0].lerp(pts[pts.size() - 1], 0.5), pts[half - 1].lerp(pts[half], 0.5), rib, 2.0, true)
 	var centre := Vector2(flower_heart.x, flower_heart.y) * tile_size
 	var radius := flower_heart.z * tile_size
-	draw_circle(centre, radius, heart_tint)
-	draw_arc(centre, radius, 0.0, TAU, 48, Color(0.95, 0.25, 0.25, 0.95), 3.0, true)
+	_cv.draw_circle(centre, radius, heart_tint)
+	_cv.draw_arc(centre, radius, 0.0, TAU, 48, Color(0.95, 0.25, 0.25, 0.95), 3.0, true)
 
 
 func _draw_zones() -> void:
@@ -1342,11 +1412,11 @@ func _draw_zones() -> void:
 			if z >= 0 and z < zone_colors.size():
 				var zc: Color = zone_colors[z]
 				zc.a *= ground_alpha
-				draw_rect(r, zc, true)
+				_cv.draw_rect(r, zc, true)
 			# A border on the right and the bottom edge wherever the zone changes.
 			var right := c + Vector2i(1, 0)
 			if right.x < BoardModel.WIDTH and int(zone_of.call(right)) != z:
-				draw_line(r.position + Vector2(tile_size, 0), r.end, edge, 2.0)
+				_cv.draw_line(r.position + Vector2(tile_size, 0), r.end, edge, 2.0)
 			var below := c + Vector2i(0, 1)
 			if below.y < BoardModel.HEIGHT and int(zone_of.call(below)) != z:
-				draw_line(r.position + Vector2(0, tile_size), r.end, edge, 2.0)
+				_cv.draw_line(r.position + Vector2(0, tile_size), r.end, edge, 2.0)

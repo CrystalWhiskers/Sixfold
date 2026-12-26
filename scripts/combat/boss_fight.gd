@@ -1126,6 +1126,23 @@ func _tick_petals() -> void:
 				_petal_proc(BossPetal.Kind.POLLEN, cells.size())
 
 
+func _regrow_petals() -> void:
+	## The hardest difficulty: every withered petal grows back, bud and all.
+	var lost: Array[int] = []
+	for i in petal_state:
+		if petal_state[i] == "withered":
+			lost.append(i)
+	for i in lost:
+		petal_state.erase(i)
+		_bloom(i)
+	if not lost.is_empty():
+		sim._emit("petal_regrow", {uid = boss.uid, cell = boss.cell, count = lost.size()})
+
+
+func slow_seconds() -> float:
+	return AURA_SLOW_SECONDS * (1.6 if data.petal_enhanced else 1.0)
+
+
 func _bloom_random() -> bool:
 	## A dormant petal, chosen at random, blooms. False when none is left.
 	var left: Array[int] = []
@@ -1225,7 +1242,7 @@ const SNIPER_SPEED := 14.0
 const DOUBLE_GAP := 0.3
 
 
-## Her petals grow with her RAGE: every surge of her enrage makes each petal's power
+## Her petals grow with her enrage (her rage — the same thing): every surge makes each petal's power
 ## this much stronger (and the Nova fires more shots, the aura reaches further).
 const RAGE_PETAL_SCALE := 0.25
 ## The Twin petal's extra chance for any blow of hers to crit, before rage.
@@ -1233,10 +1250,12 @@ const TWIN_CRIT := 0.15
 
 
 func rage_mult() -> float:
-	return 1.0 + RAGE_PETAL_SCALE * float(enrage_stacks)
+	return (1.0 + RAGE_PETAL_SCALE * float(enrage_stacks)) * data.petal_power_mult
 
 
 func aura_radius() -> int:
+	if data.petal_enhanced:
+		return mini(AURA_RADIUS + 1 + enrage_stacks / 2, 5)
 	return mini(AURA_RADIUS + enrage_stacks / 2, 4)
 
 
@@ -1248,7 +1267,24 @@ func boss_crit_bonus(source: UnitInstance) -> float:
 
 
 func shot_count() -> int:
-	return 2 if petal_index(BossPetal.Kind.MULTISHOT) >= 0 else 1
+	if petal_index(BossPetal.Kind.MULTISHOT) < 0:
+		return 1
+	return 3 if data.petal_enhanced else 2
+
+
+func nova_rays() -> int:
+	## How many shots her Nova petal fires all round.
+	var pi := petal_index(BossPetal.Kind.NOVA)
+	if pi < 0:
+		return 0
+	var rays := maxi(int(data.petals[pi].power), 4) + 2 * enrage_stacks
+	return roundi(rays * 1.5) if data.petal_enhanced else rays
+
+
+func splash_radius() -> int:
+	if petal_index(BossPetal.Kind.SPLASH) < 0:
+		return 0
+	return SPLASH_RADIUS + (1 if data.petal_enhanced else 0)
 
 
 func fire_bolt(target: UnitInstance, dmg: float, speed: float, splash := 0, kind := -1) -> void:
@@ -1273,8 +1309,9 @@ func fire_volley(cells: Array[Vector2i], speed: float, dmg: float, mv: BossMove 
 	sim._emit("boss_volley", {uid = boss.uid, from = boss.cell, cells = cells, speed = speed,
 		color = color if color.a > 0.0 else data.accent})
 	if wave == 0 and shot_count() > 1:
-		_later_volleys.append({left = DOUBLE_GAP, cells = cells, speed = speed, dmg = dmg, mv = mv,
-			color = color})
+		for k in range(1, shot_count()):
+			_later_volleys.append({left = DOUBLE_GAP * k, cells = cells, speed = speed, dmg = dmg, mv = mv,
+				color = color})
 		_petal_proc(BossPetal.Kind.MULTISHOT, 1.0)
 
 
@@ -1298,14 +1335,16 @@ func _shoot(u: UnitInstance, mark: UnitInstance) -> void:
 	## landing with the Splash petal.
 	sim._enter(u, UnitInstance.State.ATTACKING, sim.attack_interval(u))
 	var dmg := u.stat(StatModifier.Stat.ATTACK_DAMAGE)
-	var splash := SPLASH_RADIUS if petal_index(BossPetal.Kind.SPLASH) >= 0 else 0
+	var splash := splash_radius()
 	fire_bolt(mark, dmg, data.bolt_speed, splash)
-	if shot_count() > 1:
+	var used: Array[UnitInstance] = [mark]
+	for k in shot_count() - 1:
 		var other := mark
 		for v in sim.board.units_in_box(boss.cell, data.bolt_range, player_team()):
-			if v != mark and not v.structure and not v.sealed and v.is_alive() and not v.is_hidden():
+			if not used.has(v) and not v.structure and not v.sealed and v.is_alive() and not v.is_hidden():
 				other = v
 				break
+		used.append(other)
 		fire_bolt(other, dmg, data.bolt_speed, splash, BossPetal.Kind.MULTISHOT)
 		_petal_proc(BossPetal.Kind.MULTISHOT, 1.0, other, 1.5)
 
@@ -1364,7 +1403,7 @@ func _tick_bloom_petals() -> void:
 		if _nova_left <= 0.0:
 			var p: BossPetal = data.petals[pi]
 			_nova_left = maxf(p.period, 1.0)
-			var rays := maxi(int(p.power), 4) + 2 * enrage_stacks
+			var rays := nova_rays()
 			var cells: Array[Vector2i] = []
 			var seen := {}
 			var turn := sim.rng.randf() * TAU
@@ -1398,7 +1437,7 @@ func _tick_bloom_petals() -> void:
 				if v.is_alive() and v.team == player_team() and not v.structure and not v.sealed \
 						and not v.is_hidden() and BoardModel.tile_distance(boss.cell, v.cell) > data.bolt_range:
 					far.append(v)
-			for k in mini(shot_count(), far.size()):
+			for k in mini(shot_count() + (1 if data.petal_enhanced else 0), far.size()):
 				var t: UnitInstance = far[sim.rng.randi_range(0, far.size() - 1)]
 				fire_bolt(t, atk * p.power * rage_mult(), SNIPER_SPEED, 0, BossPetal.Kind.SNIPER)
 				_petal_proc(BossPetal.Kind.SNIPER, 1.0, t)
@@ -1431,13 +1470,13 @@ func _tick_bloom_petals() -> void:
 func _chill(v: UnitInstance) -> void:
 	## Her aura's slow: slower to move and to attack, for a moment after leaving it.
 	if _chills.has(v.uid):
-		_chills[v.uid].left = AURA_SLOW_SECONDS
+		_chills[v.uid].left = slow_seconds()
 		return
 	var mods := [StatModifier.make(StatModifier.Stat.MOVE_TIME, StatModifier.Mode.PERCENT, 0.5),
 		StatModifier.make(StatModifier.Stat.ATTACK_SPEED, StatModifier.Mode.PERCENT, -0.35)]
 	for m in mods:
 		v.add_battle_modifier(m)
-	_chills[v.uid] = {unit = v, mods = mods, left = AURA_SLOW_SECONDS}
+	_chills[v.uid] = {unit = v, mods = mods, left = slow_seconds()}
 
 
 func is_chilled(v: UnitInstance) -> bool:
@@ -2430,6 +2469,8 @@ func _check_phase() -> void:
 		cell = boss.cell, seconds = pause_left, hp = boss.current_hp})
 	_summon_wave(p.summons_on_start, p.minion_power)
 	summon_left = p.summon_every
+	if data.petal_regrow_on_phase:
+		_regrow_petals()
 
 
 func bar_of(hp: float) -> Vector2:

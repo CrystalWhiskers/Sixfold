@@ -222,6 +222,7 @@ func _initialize() -> void:
 	_test_heart_trial()
 	_test_computer_ai()
 	_test_starcaller()
+	_test_bloom_difficulty()
 	_test_fast_pathfinder_matches()
 	_test_mirror_matchup_is_fair()
 
@@ -16222,6 +16223,77 @@ func _test_grappler() -> void:
 	_check("with nobody to drag or chain, a full bar waits instead of wasting the throw",
 		sim2.chain_target(me2, ab) == null and not sim2.can_cast(me2))
 	BoardModel.reset_map()
+
+
+func _test_bloom_difficulty() -> void:
+	## The Hollow Bloom's difficulty: stronger petals sooner, their enhanced forms, and
+	## on Nightmare every lost petal regrowing at each new phase.
+	var bloom := load("res://data/boss/hollow_bloom.tres") as BossData
+	var t0 := bloom.petals[0].bloom_time
+	var h0 := bloom.petals[0].bloom_at_hp
+	var easy := BossDifficulty.apply(bloom, 0)
+	var hard := BossDifficulty.apply(bloom, 2)
+	var night := BossDifficulty.apply(bloom, 4)
+	_check("Hollow Bloom difficulty: Easy petals are weaker and bloom later",
+		easy.petal_power_mult < 1.0 and easy.petals[0].bloom_time > t0 and not easy.petal_enhanced)
+	_check("Hard: stronger petals, enhanced, sooner by time and by health",
+		hard.petal_power_mult > 1.0 and hard.petal_enhanced and hard.petals[0].bloom_time < t0
+		and hard.petals[0].bloom_at_hp > h0 and not hard.petal_regrow_on_phase,
+		"%.0f s, %.2f hp" % [hard.petals[0].bloom_time, hard.petals[0].bloom_at_hp])
+	_check("Nightmare: strongest, and her lost petals regrow each phase",
+		night.petal_power_mult > hard.petal_power_mult and night.petal_regrow_on_phase
+		and night.petals[0].bloom_time < hard.petals[0].bloom_time)
+	_check("and the file on disk is untouched",
+		is_equal_approx(bloom.petals[0].bloom_time, t0) and is_equal_approx(bloom.petal_power_mult, 1.0)
+		and not bloom.petal_enhanced)
+	var arb := load("res://data/boss/arbiter.tres") as BossData
+	_check("a boss without petals is not given any petal settings",
+		not BossDifficulty.apply(arb, 4).petal_enhanced)
+	_check("the menu line tells you about her petals",
+		BossDifficulty.describe(4).contains("Hollow Bloom") and BossDifficulty.describe(4).contains("grows back"))
+	var s := _boss_board([["warden", "archer"], ["warden"], []], night)
+	var bf: BossFight = s.bf
+	var sim: CombatSim = s.sim
+	sim._absorb_new_units()
+	var pk := func(kind: int) -> int:
+		for pi in bf.data.petals.size():
+			if bf.data.petals[pi].kind == kind:
+				return pi
+		return -1
+	var foe: UnitInstance = null
+	for u in sim._units:
+		if u.is_alive() and u.team == bf.player_team() and not u.structure:
+			foe = u
+	bf._bloom(pk.call(BossPetal.Kind.NOVA))
+	var normal_rays := maxi(int(bloom.petals[pk.call(BossPetal.Kind.NOVA)].power), 4)
+	_check("enhanced aqua fires half as many rays again", bf.nova_rays() == roundi(normal_rays * 1.5),
+		"%d rays" % bf.nova_rays())
+	bf._bloom(pk.call(BossPetal.Kind.MULTISHOT))
+	_check("enhanced purple triples her projectiles", bf.shot_count() == 3)
+	bf._bloom(pk.call(BossPetal.Kind.SPLASH))
+	_check("enhanced orange bursts wider", bf.splash_radius() == BossFight.SPLASH_RADIUS + 1)
+	bf._bloom(pk.call(BossPetal.Kind.AURA))
+	_check("enhanced blue reaches further and slows for longer",
+		bf.aura_radius() == BossFight.AURA_RADIUS + 1 and bf.slow_seconds() > BossFight.AURA_SLOW_SECONDS)
+	_check("and every petal hits harder", bf.rage_mult() > 1.5)
+	if foe != null:
+		bf._bolts.clear()
+		bf.boss.state = UnitInstance.State.IDLE
+		bf._shoot(bf.boss, foe)
+		_check("her basic shot is three shots", bf._bolts.size() == 3)
+	# Wither two, then a new phase: both come back with fresh buds.
+	var lost := [pk.call(BossPetal.Kind.NOVA), pk.call(BossPetal.Kind.AURA)]
+	for i in lost:
+		bf._wither(i)
+	var buds_before := bf._buds.size()
+	_check("withered petals are gone", bf.petal_state[lost[0]] == "withered" and bf.petal_state[lost[1]] == "withered")
+	var full := bf.boss.stat(StatModifier.Stat.MAX_HP)
+	bf.boss.current_hp = full * (bf.data.phases[1].hp_threshold - 0.01)
+	bf._check_phase()
+	_check("Nightmare: at her next phase every lost petal blooms again, with a new bud",
+		bf.phase == 1 and bf.petal_state[lost[0]] == "bloomed" and bf.petal_state[lost[1]] == "bloomed"
+		and bf._buds.size() == buds_before + 2 and not _kind_events(sim, "petal_regrow").is_empty(),
+		"phase %d, states %s, buds %d -> %d" % [bf.phase, str(bf.petal_state), buds_before, bf._buds.size()])
 
 
 func _test_starcaller() -> void:

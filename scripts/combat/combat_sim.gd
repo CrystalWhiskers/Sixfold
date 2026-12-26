@@ -407,6 +407,11 @@ func step() -> void:
 	_tick_drains()
 	_tick_respawns()
 	_absorb_new_units()
+	if boss_fight != null:
+		_prune_clock += TICK
+		if _prune_clock >= PRUNE_EVERY:
+			_prune_clock = 0.0
+			_prune_dead()
 	elapsed += TICK
 	_tick_counts()
 	_check_over()
@@ -2946,9 +2951,40 @@ func recruits() -> Array[Dictionary]:
 	return _recruits
 
 
+## Boss defence only: waves arrive all fight long, so the dead pile up in `_units` —
+## over a thousand by the end of a long fight — and every sweep of every tick walks
+## past all of them. Every few seconds the long dead are dropped from it. A body
+## still waiting on a revive stays; one in the pile a Vigil can raise goes, and comes
+## back into the list if it is ever raised (see _restore).
+const PRUNE_EVERY := 5.0
+## How many units have joined `_units` so far. The list can also shrink (above), so
+## a screen keeping its own lookup watches this rather than the list's size.
+var units_added := 0
+var _prune_clock := 0.0
+
+
+func _prune_dead() -> void:
+	var waiting := {}
+	for r in _respawns:
+		waiting[r.unit] = true
+	var kept: Array[UnitInstance] = []
+	for u in _units:
+		if u.state == UnitInstance.State.DEAD and not u.is_alive() and not u.is_lit() \
+				and not u.is_riding() and not u.boss and not u.structure and not waiting.has(u):
+			continue
+		kept.append(u)
+	if kept.size() == _units.size():
+		return
+	_units = kept
+	_order.clear()
+	for i in _units.size():
+		_order.append(i)
+
+
 func _absorb_new_units() -> void:
 	if _pending_units.is_empty():
 		return
+	units_added += _pending_units.size()
 	for u in _pending_units:
 		# Anything that arrives DURING sudden death arrives under it. Without this
 		# a summoner would be an unlimited source of healable, shieldable bodies in
@@ -3231,6 +3267,9 @@ func _restore(u: UnitInstance, home: Vector2i, fraction: float) -> void:
 	# up. Both have to wipe exactly the same state or the two paths drift: a unit
 	# that came back with its old shield, or its old stealth, or having already
 	# spent its opener, is a different unit from the one that died.
+	if not _units.has(u) and not _pending_units.has(u):
+		# Dropped from the list while it lay dead (boss defence): back in it.
+		_pending_units.append(u)
 	u.state = UnitInstance.State.IDLE
 	u.state_timer = 0.0
 	u.target = null
