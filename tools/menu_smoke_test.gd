@@ -861,6 +861,7 @@ func _run() -> void:
 	_check_category_sliders()
 	await _check_scroll_speed()
 	_check_boss_setup()
+	_check_vs_setup()
 	_check_boss_music()
 	_check_custom_matches()
 	_check_drawn_rounds()
@@ -1306,6 +1307,27 @@ func _check_backdrop() -> void:
 	_check("and the new one has a full board again",
 		backdrop._board.living_count_of(BoardModel.TEAM_A) > 1
 		and backdrop._board.living_count_of(BoardModel.TEAM_B) > 1)
+
+
+func _check_vs_setup() -> void:
+	print("\nBattle the Computer setup screen")
+	var setup: SettingsPanel = _menu._vs_setup
+	_check("Battle the Computer has its own setup screen, shut until asked for", setup != null and not setup.visible)
+	if setup == null:
+		return
+	_menu._on_vs_computer()
+	_check("clicking Battle the Computer opens it instead of starting the match", setup.visible)
+	_check("it holds the computer's difficulty, with Start and Back",
+		setup._computer_buttons.size() == ComputerAI.LEVEL_NAMES.size() and setup.start_button != null
+		and setup.done_button != null and setup._boss_choice_buttons.is_empty())
+	_check("Settings itself no longer carries it", _menu._settings._computer_buttons.is_empty())
+	var keep := GameSetup.computer_level
+	setup._computer_buttons[2].pressed.emit()
+	_check("picking Hard sets the computer to Hard, and the note says so",
+		GameSetup.computer_level == 2 and setup._computer_note.text != "", setup._computer_note.text)
+	setup._on_done()
+	_check("Back closes it", not setup.visible)
+	GameSetup.computer_level = keep
 
 
 func _check_boss_setup() -> void:

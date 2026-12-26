@@ -5,6 +5,7 @@ const BOSS_SCENE := "res://scenes/boss.tscn"
 const BUTTON_SIZE := Vector2(340, 62)
 var _editor: LoadoutEditor = null
 var _boss_setup: SettingsPanel = null
+var _vs_setup: SettingsPanel = null
 var _settings: SettingsPanel = null
 var _custom: CustomPanel = null
 var _note: Label = null
@@ -100,6 +101,11 @@ func _ready() -> void:
 
 	# Boss Defence opens its own setup screen first: the boss, the difficulty and the
 	# mode's settings, then Start.
+	# Battle the Computer opens its setup screen first: the computer's difficulty.
+	_vs_setup = SettingsPanel.new()
+	_vs_setup.vs_setup = true
+	_vs_setup.start_pressed.connect(_start_vs_computer)
+	add_child(_vs_setup)
 	_boss_setup = SettingsPanel.new()
 	_boss_setup.boss_setup = true
 	_boss_setup.start_pressed.connect(_start_boss)
@@ -199,6 +205,10 @@ func _refresh_note() -> void:
 
 
 func _on_vs_computer() -> void:
+	_vs_setup.open()
+
+
+func _start_vs_computer() -> void:
 	# Setting the mode is what clears the custom rules — see GameSetup.mode.
 	GameSetup.mode = GameSetup.Mode.VS_COMPUTER
 	_start()

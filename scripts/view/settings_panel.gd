@@ -20,6 +20,9 @@ signal start_pressed
 ## the mode: the boss, the difficulty and the mode's own settings, with Start and
 ## Back. When off, it is the ordinary Settings screen, without those.
 var boss_setup := false
+## And when this is on, it is the Battle the Computer setup screen: how well the
+## computer plays, then Start.
+var vs_setup := false
 
 const TRACK_BUTTON_SIZE := Vector2(46, 34)
 const TRACKS_PER_ROW := 6
@@ -107,7 +110,7 @@ func _ready() -> void:
 	scroll.add_child(column)
 
 	var title := Label.new()
-	title.text = "Boss Defence" if boss_setup else "Settings"
+	title.text = "Boss Defence" if boss_setup else ("Battle the Computer" if vs_setup else "Settings")
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	title.add_theme_font_size_override("font_size", 30)
@@ -117,22 +120,23 @@ func _ready() -> void:
 		column.add_child(_build_boss_choice())
 		column.add_child(_build_difficulty())
 		column.add_child(_build_army_limit_toggle())
+	elif vs_setup:
+		column.add_child(_build_computer_level())
 	else:
 		column.add_child(_build_levels())
 		column.add_child(_build_portrait_toggle())
 		column.add_child(_build_scroll())
 		column.add_child(_build_playlist())
-		column.add_child(_build_computer_level())
 		column.add_child(_build_boss_toggle())
 
 	var done := Button.new()
-	done.text = "Back" if boss_setup else "Done"
+	done.text = "Back" if boss_setup or vs_setup else "Done"
 	done.custom_minimum_size = Vector2(200.0, 44.0)
 	done.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	done.add_theme_font_size_override("font_size", 17)
 	done.pressed.connect(Audio.play_confirm)
 	done.pressed.connect(_on_done)
-	if boss_setup:
+	if boss_setup or vs_setup:
 		var buttons := HBoxContainer.new()
 		buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 		buttons.add_theme_constant_override("separation", 16)
@@ -715,7 +719,7 @@ func _build_computer_level() -> Control:
 	var box := VBoxContainer.new()
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", 6)
-	box.add_child(_heading("Battle the Computer: opponent"))
+	box.add_child(_heading("Computer difficulty" if vs_setup else "Battle the Computer: opponent"))
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 6)
