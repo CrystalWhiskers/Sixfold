@@ -51,6 +51,8 @@ static func portrait_for(d: UnitData) -> Texture2D:
 const SHORT_OVERRIDES := {
 	&"assassin": "ASN", &"paragon": "PGN", &"powderkeg": "KEG",
 	&"transcendence": "TRN", &"bannerman": "BNR", &"crystal": "", &"crimson_shade": "SHD", &"starcaller": "STR",
+	# Roguelike specials whose first three letters belong to someone else.
+	&"warchanter": "WCH", &"blood_herald": "BHE", &"martyr_saint": "SNT",
 }
 
 

@@ -1,0 +1,461 @@
+class_name RogueRun
+extends RefCounted
+
+## One Roguelike run: the levels, your formation, your relics, cash and lives. Pure
+## state and rules, so the tests can play a run without a screen. The screen is
+## scripts/view/rogue_main.gd.
+
+const PLAYER := BoardModel.TEAM_B
+const ENEMY := BoardModel.TEAM_A
+
+## The run, level by level.
+const LEVELS: Array[String] = [
+	"battle", "battle", "battle", "shop", "elite",
+	"battle", "battle", "shop", "elite",
+	"battle", "shop", "boss",
+]
+const START_LIVES := 3
+const START_CASH := 5
+const START_UNITS: Array[StringName] = [&"warden", &"archer", &"lancer"]
+const MAX_TRAITS := 3
+const REROLL_COST := 2
+
+## The ordinary units a run recruits from.
+const ROSTER: Array[StringName] = [
+	&"warden", &"archer", &"lancer", &"reaver", &"breaker", &"vexer", &"aegis",
+	&"herald", &"culverin", &"colossus", &"grappler", &"hospitaller", &"bannerman",
+	&"starcaller", &"assassin", &"swordman", &"siren", &"pyre",
+]
+
+## The boss level's warlord: a unit made huge, with an escort.
+const BOSS_UNIT := &"tyrant"
+const BOSS_TIER := 5
+const BOSS_HP_MULT := 4.0
+const BOSS_DMG_MULT := 1.6
+
+var lives := START_LIVES
+var cash := START_CASH
+var level := 0
+## Your formation: {id, tier, cell, traits}
+var roster: Array[Dictionary] = []
+var relics: Array[StringName] = []
+var shop: Array[Dictionary] = []
+var rewards: Array[Dictionary] = []
+## Recipes found this run, by result id.
+var found: Dictionary = {}
+var won := false
+var lost := false
+var rng := RandomNumberGenerator.new()
+var _seed := 0
+
+
+func start(seed_value: int) -> void:
+	BoardModel.reset_map()
+	_seed = seed_value
+	rng.seed = seed_value
+	lives = START_LIVES
+	cash = START_CASH
+	level = 0
+	roster.clear()
+	relics.clear()
+	shop.clear()
+	rewards.clear()
+	found.clear()
+	won = false
+	lost = false
+	for id in START_UNITS:
+		add_unit(id, 1, [])
+
+
+func node() -> String:
+	return LEVELS[clampi(level, 0, LEVELS.size() - 1)]
+
+
+func is_over() -> bool:
+	return won or lost
+
+
+func cap() -> int:
+	## How many units the formation may hold: it grows as the run goes on.
+	return mini(4 + level, BoardModel.new().deploy_cells(PLAYER).size())
+
+
+func level_name(i := -1) -> String:
+	var n := LEVELS[clampi(level if i < 0 else i, 0, LEVELS.size() - 1)]
+	match n:
+		"elite": return "Elite"
+		"shop": return "Shop"
+		"boss": return "Boss"
+	return "Battle"
+
+
+# --- Formation -------------------------------------------------------------------
+
+func free_cell() -> Vector2i:
+	var taken := {}
+	for e in roster:
+		taken[e.cell] = true
+	for c in BoardModel.new().deploy_cells(PLAYER):
+		if not taken.has(c):
+			return c
+	return Vector2i(-1, -1)
+
+
+func index_at(cell: Vector2i) -> int:
+	for i in roster.size():
+		if roster[i].cell == cell:
+			return i
+	return -1
+
+
+func add_unit(id: StringName, tier: int, traits: Array) -> bool:
+	if roster.size() >= cap():
+		return false
+	var c := free_cell()
+	if c.x < 0:
+		return false
+	var t: Array = []
+	for x in RogueContent.special_traits(id):
+		t.append(x)
+	for x in traits:
+		if not t.has(x) and t.size() < MAX_TRAITS:
+			t.append(x)
+	roster.append({id = id, tier = tier, cell = c, traits = t})
+	return true
+
+
+func move_unit(from: Vector2i, to: Vector2i) -> String:
+	## A drag on the formation: onto an empty tile moves, onto a twin merges, onto
+	## anything else swaps. Returns what happened, for the status line.
+	var a := index_at(from)
+	if a < 0 or from == to:
+		return ""
+	if not BoardModel.new().can_deploy(PLAYER, to):
+		return ""
+	var b := index_at(to)
+	if b < 0:
+		roster[a].cell = to
+		return "moved"
+	var out := merge_result(roster[a], roster[b])
+	if not out.is_empty():
+		merge(a, b)
+		return "merged"
+	roster[a].cell = to
+	roster[b].cell = from
+	return "swapped"
+
+
+func merge_result(a: Dictionary, b: Dictionary) -> Dictionary:
+	## What two units become when merged, or {} when they cannot be. Twins go up a
+	## tier; two specials with a recipe become the recipe's unit at the same tier.
+	if int(a.tier) != int(b.tier):
+		return {}
+	var id := StringName()
+	var tier := int(a.tier)
+	if a.id == b.id:
+		if RogueContent.unit_for(a.id, tier + 1) == null or RogueContent.unit_for(a.id, tier + 1).tier != tier + 1:
+			return {}
+		id = a.id
+		tier += 1
+	else:
+		id = RogueContent.unit_recipe(a.id, b.id)
+		if id == &"":
+			return {}
+	var t: Array = []
+	for x in RogueContent.special_traits(id):
+		t.append(x)
+	for x in a.traits + b.traits:
+		if not t.has(x) and t.size() < MAX_TRAITS:
+			t.append(x)
+	return {id = id, tier = tier, traits = t}
+
+
+func merge(a: int, b: int) -> void:
+	## Merge roster[a] into roster[b]: the result stands where b stood.
+	var out := merge_result(roster[a], roster[b])
+	if out.is_empty():
+		return
+	if roster[a].id != roster[b].id:
+		found[out.id] = true
+	out.cell = roster[b].cell
+	roster[b] = out
+	roster.remove_at(a)
+
+
+func sell_value(e: Dictionary) -> int:
+	return unit_price(e.id, int(e.tier)) / 2
+
+
+func sell(cell: Vector2i) -> int:
+	var i := index_at(cell)
+	if i < 0 or roster.size() <= 1:
+		return 0
+	var v := sell_value(roster[i])
+	cash += v
+	roster.remove_at(i)
+	return v
+
+
+static func unit_price(id: StringName, tier: int) -> int:
+	var base := 6 if RogueContent.is_special(id) else 3
+	return base * (1 << (tier - 1))
+
+
+# --- Relics ----------------------------------------------------------------------
+
+func add_relic(id: StringName) -> void:
+	relics.append(id)
+
+
+func relic_combos() -> Array:
+	## Every pair of relics you own that a recipe turns into something better.
+	var out: Array = []
+	for r in RogueContent.RELIC_RECIPES:
+		if relics.has(r[0]) and relics.has(r[1]):
+			out.append(r)
+	return out
+
+
+func combine_relics(a: StringName, b: StringName) -> StringName:
+	var out := RogueContent.relic_recipe(a, b)
+	if out == &"" or not relics.has(a) or not relics.has(b):
+		return &""
+	relics.erase(a)
+	relics.erase(b)
+	relics.append(out)
+	found[out] = true
+	return out
+
+
+# --- Offers: rewards and the shop ---------------------------------------------------
+
+func _unit_offer(special_chance: float) -> Dictionary:
+	var tier := 1
+	if level >= 6 and rng.randf() < 0.35:
+		tier = 2
+	if rng.randf() < special_chance:
+		var sp := RogueContent.findable_specials()
+		var id: StringName = sp[rng.randi_range(0, sp.size() - 1)]
+		return {kind = "unit", id = id, tier = tier, traits = [], price = unit_price(id, tier)}
+	var oid: StringName = ROSTER[rng.randi_range(0, ROSTER.size() - 1)]
+	var traits: Array = []
+	if rng.randf() < 0.25:
+		var keys := RogueContent.TRAITS.keys()
+		traits.append(keys[rng.randi_range(0, keys.size() - 1)])
+	var price := unit_price(oid, tier) + (2 if not traits.is_empty() else 0)
+	return {kind = "unit", id = oid, tier = tier, traits = traits, price = price}
+
+
+func _relic_offer(taken: Array) -> Dictionary:
+	var pool: Array = []
+	for id in RogueContent.buyable_relics():
+		if not relics.has(id) and not taken.has(id):
+			pool.append(id)
+	if pool.is_empty():
+		return {}
+	var id: StringName = pool[rng.randi_range(0, pool.size() - 1)]
+	return {kind = "relic", id = id, price = int(RogueContent.RELICS[id].price)}
+
+
+func roll_rewards() -> Array[Dictionary]:
+	## Pick one of three after a win. Elites and the boss offer more specials.
+	rewards.clear()
+	var special := 0.6 if node() == "elite" else 0.3
+	var taken: Array = []
+	for i in 3:
+		var o := {}
+		if i == 2 or rng.randf() < 0.25:
+			o = _relic_offer(taken)
+		if o.is_empty():
+			o = _unit_offer(special)
+		else:
+			taken.append(o.id)
+		rewards.append(o)
+	return rewards
+
+
+func take_reward(i: int) -> bool:
+	if i < 0 or i >= rewards.size():
+		return false
+	var o: Dictionary = rewards[i]
+	if o.kind == "relic":
+		add_relic(o.id)
+	elif not add_unit(o.id, int(o.tier), o.traits):
+		# No room: it is sold on the spot instead.
+		cash += unit_price(o.id, int(o.tier)) / 2
+	rewards.clear()
+	return true
+
+
+func roll_shop() -> Array[Dictionary]:
+	shop.clear()
+	var taken: Array = []
+	for i in 3:
+		shop.append(_unit_offer(0.35))
+	for i in 2:
+		var o := _relic_offer(taken)
+		if not o.is_empty():
+			taken.append(o.id)
+			shop.append(o)
+	return shop
+
+
+func reroll_shop() -> bool:
+	if cash < REROLL_COST:
+		return false
+	cash -= REROLL_COST
+	roll_shop()
+	return true
+
+
+func buy(i: int) -> String:
+	if i < 0 or i >= shop.size():
+		return ""
+	var o: Dictionary = shop[i]
+	if cash < int(o.price):
+		return "Not enough cash."
+	if o.kind == "unit":
+		if not add_unit(o.id, int(o.tier), o.traits):
+			return "No room in the formation: merge or sell a unit first."
+	else:
+		add_relic(o.id)
+	cash -= int(o.price)
+	shop.remove_at(i)
+	return "ok"
+
+
+# --- Levels ------------------------------------------------------------------------
+
+func finish_level(player_won: bool) -> void:
+	## After a battle: cash, a life lost, the next level (the boss is fought again
+	## until it falls or the run ends).
+	var n := node()
+	if player_won:
+		cash += 3 + level / 2 + (3 if n == "elite" else 0)
+		if n == "boss":
+			won = true
+			return
+		level += 1
+	else:
+		lives -= 1
+		cash += 2
+		if lives <= 0:
+			lost = true
+			return
+		if n != "boss":
+			level += 1
+
+
+func leave_shop() -> void:
+	level += 1
+
+
+func enemy_army() -> Array[Dictionary]:
+	## The enemy for this level, the same every time it is asked for.
+	var r := RandomNumberGenerator.new()
+	r.seed = _seed * 31 + level * 977 + 5
+	var n := node()
+	var out: Array[Dictionary] = []
+	var count := mini(2 + int(level * 0.8), 12)
+	var base_tier := 1 + level / 4
+	if n == "elite":
+		count += 1
+	var cells := BoardModel.new().deploy_cells(ENEMY)
+	# The front rows first (the enemy's front is its LAST rows), then a shuffle
+	# within them so it is never the same block twice.
+	cells.reverse()
+	var front: Array[Vector2i] = cells.slice(0, 12)
+	for i in front.size():
+		var j := r.randi_range(i, front.size() - 1)
+		var tmp := front[i]
+		front[i] = front[j]
+		front[j] = tmp
+	if n == "boss":
+		out.append({id = BOSS_UNIT, tier = BOSS_TIER, cell = front[0], traits = [&"regen", &"thorns"], boss = true})
+		count = 7
+	for i in count:
+		var k := out.size()
+		if k >= front.size():
+			break
+		var id: StringName = ROSTER[r.randi_range(0, ROSTER.size() - 1)]
+		var bump := (0.0 if level < 2 else 0.3) + (0.15 if n != "battle" else 0.0)
+		var tier := base_tier + (1 if r.randf() < bump else 0)
+		var traits: Array = []
+		if n != "battle":
+			var keys := RogueContent.TRAITS.keys()
+			traits.append(keys[r.randi_range(0, keys.size() - 1)])
+		var d := RogueContent.unit_for(id, tier)
+		out.append({id = id, tier = d.tier if d != null else 1, cell = front[k], traits = traits})
+	return out
+
+
+func enemy_power() -> float:
+	## Every enemy grows a little stronger, level by level.
+	return 1.0 + 0.06 * level
+
+
+func build_board(board: BoardModel, hooks: RogueHooks, with_enemy := true) -> void:
+	## Puts this level's fight on the board: your formation and the enemy, with
+	## your relics on your units and every trait handed to the hooks.
+	for e in roster:
+		var u := _spawn(board, e, PLAYER, hooks)
+		if u == null:
+			continue
+		for id in relics:
+			u.apply_modifiers(RogueContent.relic_mods(id))
+		u.current_hp = u.stat(StatModifier.Stat.MAX_HP)
+	if not with_enemy:
+		return
+	var p := enemy_power()
+	for e in enemy_army():
+		var u := _spawn(board, e, ENEMY, hooks)
+		if u == null:
+			continue
+		var hp := p * (BOSS_HP_MULT if e.get("boss", false) else 1.0)
+		var dmg := p * (BOSS_DMG_MULT if e.get("boss", false) else 1.0)
+		var mods: Array[StatModifier] = [
+			StatModifier.make(StatModifier.Stat.MAX_HP, StatModifier.Mode.PERCENT, hp - 1.0),
+			StatModifier.make(StatModifier.Stat.ATTACK_DAMAGE, StatModifier.Mode.PERCENT, dmg - 1.0),
+		]
+		u.apply_modifiers(mods)
+		u.current_hp = u.stat(StatModifier.Stat.MAX_HP)
+
+
+func _spawn(board: BoardModel, e: Dictionary, team: int, hooks: RogueHooks) -> UnitInstance:
+	var d := RogueContent.unit_for(e.id, int(e.tier))
+	if d == null:
+		return null
+	var u := UnitInstance.create(d, team)
+	if not board.force_place(u, e.cell):
+		return null
+	if hooks != null and not (e.traits as Array).is_empty():
+		hooks.traits[u.uid] = (e.traits as Array).duplicate()
+	return u
+
+
+# --- Text ----------------------------------------------------------------------------
+
+static func offer_name(o: Dictionary) -> String:
+	if o.kind == "relic":
+		return String(RogueContent.RELICS[o.id].name)
+	var d := RogueContent.unit_for(o.id, 1)
+	return "%s T%d" % [d.display_name if d != null else String(o.id), int(o.tier)]
+
+
+static func offer_text(o: Dictionary) -> String:
+	if o.kind == "relic":
+		return "Relic: " + String(RogueContent.RELICS[o.id].text)
+	var lines: Array[String] = []
+	if RogueContent.is_special(o.id):
+		lines.append("Special unit (only in a run).")
+	var t: Array = RogueContent.special_traits(o.id)
+	for x in o.get("traits", []):
+		if not t.has(x):
+			t.append(x)
+	for x in t:
+		var tr: Dictionary = RogueContent.TRAITS[x]
+		lines.append("%s (%s): %s" % [tr.name, tr.kind, tr.text])
+	var d := RogueContent.unit_for(o.id, int(o.tier))
+	if t.is_empty() and d != null:
+		lines.append("%s unit, no traits." % d.range_name())
+	return "\n".join(lines)

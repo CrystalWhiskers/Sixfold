@@ -225,6 +225,7 @@ func _initialize() -> void:
 	_test_bloom_difficulty()
 	_test_presets()
 	_test_commanders()
+	_test_rogue()
 	_test_fast_pathfinder_matches()
 	_test_mirror_matchup_is_fair()
 
@@ -16398,6 +16399,174 @@ func _test_commanders() -> void:
 		bf._tick_commands()
 	sim._damage(foe, 50.0, bf.boss)
 	_check("then after 3 seconds it is over", foe.current_hp < h0, "%.0f -> %.0f" % [h0, foe.current_hp])
+	BoardModel.reset_map()
+
+
+func _rogue_sim(units: Array, traits: Dictionary) -> Dictionary:
+	## A plain board for the Roguelike traits: units = [[id, tier, team, cell], ...],
+	## traits = {index: [trait, ...]}.
+	BoardModel.reset_map()
+	var b := BoardModel.new()
+	var hooks := RogueHooks.new()
+	var made: Array[UnitInstance] = []
+	for i in units.size():
+		var spec: Array = units[i]
+		var u := UnitInstance.create(RogueContent.unit_for(spec[0], spec[1]), spec[2])
+		b.force_place(u, spec[3])
+		made.append(u)
+		if traits.has(i):
+			hooks.traits[u.uid] = traits[i]
+	var sim := CombatSim.new()
+	sim.rogue = hooks
+	sim.setup(b, 7)
+	return {sim = sim, hooks = hooks, units = made, board = b}
+
+
+func _test_rogue() -> void:
+	## The Roguelike mode: a run's rules, the special units, the recipes, the traits.
+	var run := RogueRun.new()
+	run.start(1234)
+	_check("rogue: a run starts with 3 units, 3 lives and some cash",
+		run.roster.size() == 3 and run.lives == 3 and run.cash == RogueRun.START_CASH and run.node() == "battle")
+	run.level = 3
+	run.add_unit(&"warden", 1, [])
+	var w0: Vector2i = run.roster[0].cell
+	var w1: Vector2i = run.roster[3].cell
+	_check("dragging a unit onto its twin merges them a tier up",
+		run.move_unit(w1, w0) == "merged" and run.roster.size() == 3 and int(run.roster[run.index_at(w0)].tier) == 2)
+	run.add_unit(&"emberblade", 1, [])
+	run.add_unit(&"stormbow", 1, [])
+	var e: Vector2i = run.roster[3].cell
+	var s: Vector2i = run.roster[4].cell
+	_check("special units carry their traits", (run.roster[3].traits as Array).has(&"burn"))
+	_check("two specials with a recipe merge into a new unit",
+		run.move_unit(e, s) == "merged" and run.roster[run.index_at(s)].id == &"tempest_lord"
+		and (run.roster[run.index_at(s)].traits as Array).has(&"chain") and run.found.has(&"tempest_lord"))
+	var lan := run.index_at(run.roster[2].cell)
+	_check("two different ordinary units only swap", run.move_unit(run.roster[1].cell, run.roster[lan].cell) == "swapped")
+	_check("a special unit is never in the ordinary roster", not RogueRun.ROSTER.has(&"emberblade"))
+	for id in RogueContent.SPECIALS:
+		var d := RogueContent.special_unit(id, 1)
+		_check("special %s exists at tier 1 and tier 3" % id, d != null and d.id == id and RogueContent.special_unit(id, 3).tier == 3)
+	run.add_relic(&"whetstone")
+	run.add_relic(&"quickdraw")
+	_check("owning both halves of a relic recipe offers the combination", run.relic_combos().size() == 1)
+	_check("and combining makes the better relic",
+		run.combine_relics(&"whetstone", &"quickdraw") == &"berserker_edge" and run.relics.size() == 1 and run.relics[0] == &"berserker_edge")
+	run.level = 0
+	var cap0 := run.cap()
+	while run.roster.size() < cap0:
+		run.add_unit(&"archer", 1, [])
+	_check("the formation is capped", not run.add_unit(&"archer", 1, []))
+	var cash0 := run.cash
+	run.rewards = [{kind = "unit", id = &"reaver", tier = 1, traits = [], price = 3}] as Array[Dictionary]
+	run.take_reward(0)
+	_check("a unit reward with no room is sold instead", run.cash > cash0 and run.roster.size() == cap0)
+	_check("rewards: three to pick from", run.roll_rewards().size() == 3)
+	run.cash = 50
+	run.roll_shop()
+	_check("the shop has units and relics", run.shop.size() >= 4)
+	var before := run.cash
+	_check("rerolling the shop costs cash", run.reroll_shop() and run.cash == before - RogueRun.REROLL_COST)
+	# Every level can be fought.
+	var levels_ok := true
+	for i in RogueRun.LEVELS.size():
+		run.level = i
+		if run.node() == "shop":
+			continue
+		var b := BoardModel.new()
+		var hooks := RogueHooks.new()
+		run.build_board(b, hooks)
+		if b.all_units().size() < run.roster.size() + 2:
+			levels_ok = false
+	_check("every level puts both armies on the board", levels_ok)
+	run.level = RogueRun.LEVELS.size() - 1
+	var boss_board := BoardModel.new()
+	run.build_board(boss_board, RogueHooks.new())
+	var biggest := 0.0
+	for u in boss_board.all_units():
+		if u.team == RogueRun.ENEMY:
+			biggest = maxf(biggest, u.stat(StatModifier.Stat.MAX_HP))
+	_check("the boss level has its warlord", biggest > 2000.0, "%.0f" % biggest)
+	# Progress.
+	var r2 := RogueRun.new()
+	r2.start(9)
+	r2.finish_level(true)
+	_check("winning a level moves on and pays", r2.level == 1 and r2.cash > RogueRun.START_CASH)
+	r2.finish_level(false)
+	r2.finish_level(false)
+	_check("two losses leave one life", r2.lives == 1 and not r2.is_over())
+	r2.finish_level(false)
+	_check("the third ends the run", r2.lost and r2.is_over())
+	var r3 := RogueRun.new()
+	r3.start(9)
+	r3.level = RogueRun.LEVELS.size() - 1
+	r3.finish_level(false)
+	_check("losing to the boss costs a life and you face it again", r3.level == RogueRun.LEVELS.size() - 1 and r3.lives == 2)
+	r3.finish_level(true)
+	_check("beating the boss wins the run", r3.won)
+	# A whole fight runs.
+	var r4 := RogueRun.new()
+	r4.start(77)
+	var fb := BoardModel.new()
+	var fh := RogueHooks.new()
+	r4.build_board(fb, fh)
+	var fsim := CombatSim.new()
+	fsim.rogue = fh
+	fsim.setup(fb, 5)
+	var res := fsim.run()
+	_check("a run's first fight plays out to the end", fsim.is_finished(), "result %d" % res)
+
+	# Traits.
+	var t := _rogue_sim([[&"reaver", 2, RogueRun.PLAYER, Vector2i(2, 6)], [&"lancer", 3, RogueRun.ENEMY, Vector2i(2, 5)],
+		[&"lancer", 3, RogueRun.ENEMY, Vector2i(3, 5)]], {0: [&"burn", &"chain", &"lifesteal"]})
+	var tsim: CombatSim = t.sim
+	var src: UnitInstance = t.units[0]
+	var vic: UnitInstance = t.units[1]
+	var other: UnitInstance = t.units[2]
+	src.current_hp = src.stat(StatModifier.Stat.MAX_HP) * 0.5
+	var hp_src := src.current_hp
+	var hp_o := other.current_hp
+	tsim._damage(vic, 100.0, src)
+	_check("Chain: a hit arcs to the next enemy", other.current_hp < hp_o, "%.0f -> %.0f" % [hp_o, other.current_hp])
+	_check("Bloodthirst: the attacker heals", src.current_hp > hp_src)
+	var hp_v := vic.current_hp
+	for k in int(3.5 / CombatSim.TICK):
+		t.hooks.tick()
+	_check("Burning: the target keeps taking damage afterwards", vic.current_hp < hp_v - 1.0, "%.1f -> %.1f" % [hp_v, vic.current_hp])
+
+	var th := _rogue_sim([[&"aegis", 2, RogueRun.PLAYER, Vector2i(2, 6)], [&"reaver", 1, RogueRun.ENEMY, Vector2i(2, 5)]],
+		{0: [&"thorns", &"regen"]})
+	var thorn: UnitInstance = th.units[0]
+	var hitter: UnitInstance = th.units[1]
+	var hh := hitter.current_hp
+	th.sim._damage(thorn, 80.0, hitter)
+	_check("Thorns: the attacker takes some back", hitter.current_hp < hh)
+	var hp_t := thorn.current_hp
+	for k in int(2.0 / CombatSim.TICK):
+		th.hooks.tick()
+	_check("Regrowth: it heals over time", thorn.current_hp > hp_t)
+
+	var dh := _rogue_sim([[&"warden", 1, RogueRun.PLAYER, Vector2i(2, 6)], [&"reaver", 1, RogueRun.ENEMY, Vector2i(2, 5)],
+		[&"archer", 1, RogueRun.PLAYER, Vector2i(3, 6)]], {0: [&"explode", &"split", &"rally"]})
+	var dying: UnitInstance = dh.units[0]
+	var foe: UnitInstance = dh.units[1]
+	var ally: UnitInstance = dh.units[2]
+	var foe_hp := foe.current_hp
+	var atk := ally.stat(StatModifier.Stat.ATTACK_DAMAGE)
+	dh.sim._damage(dying, 1.0e6, foe)
+	_check("Volatile: it explodes on enemies around it", foe.current_hp < foe_hp)
+	_check("Last Stand: allies nearby get stronger", ally.stat(StatModifier.Stat.ATTACK_DAMAGE) > atk * 1.2)
+	_check("Hydra: it rises again at half health", dying.is_alive()
+		and is_equal_approx(dying.current_hp, dying.stat(StatModifier.Stat.MAX_HP) * RogueHooks.SPLIT_HP))
+	dh.sim._damage(dying, 1.0e6, foe)
+	_check("but only once a fight", not dying.is_alive())
+
+	var wh := _rogue_sim([[&"herald", 1, RogueRun.PLAYER, Vector2i(2, 7)], [&"archer", 1, RogueRun.PLAYER, Vector2i(3, 7)],
+		[&"reaver", 1, RogueRun.ENEMY, Vector2i(2, 2)]], {0: [&"aura"]})
+	var buddy: UnitInstance = wh.units[1]
+	_check("Warcry: neighbours start the fight stronger",
+		buddy.stat(StatModifier.Stat.ATTACK_DAMAGE) > buddy.data.attack_damage * 1.15)
 	BoardModel.reset_map()
 
 

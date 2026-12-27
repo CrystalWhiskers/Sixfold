@@ -191,6 +191,10 @@ var _drains: Array[Dictionary] = []
 ## every ordinary battle, and every hook below is a no-op without it.
 var boss_fight: BossFight = null
 
+## The Roguelike mode's unit traits (on hit, on death, passive), when this battle
+## is one of a run. Null otherwise.
+var rogue: RogueHooks = null
+
 
 func setup(p_board: BoardModel, p_seed: int) -> void:
 	board = p_board
@@ -246,6 +250,9 @@ func setup(p_board: BoardModel, p_seed: int) -> void:
 	_decide_isolation()
 	_resolve_openers()
 	_tick_counts()
+	if rogue != null:
+		rogue.sim = self
+		rogue.start()
 
 
 func empowered_cap(team: int) -> int:
@@ -389,6 +396,8 @@ func step() -> void:
 	_tick_dry_spells()
 	_tick_dots()
 	_tick_frenzy()
+	if rogue != null:
+		rogue.tick()
 	_tick_fuses()
 	if boss_fight != null:
 		boss_fight.tick()
@@ -4258,6 +4267,8 @@ func _damage(victim: UnitInstance, amount: float, source: UnitInstance,
 	var landed := victim.take_damage(total)
 	_harden(victim)
 	_drain_life(source, victim, total, landed)
+	if rogue != null:
+		rogue.on_hit(source, victim, total, landed)
 	if boss_fight != null and source != null and victim.team == boss_fight.boss_team() and not victim.boss:
 		boss_fight.on_minion_struck(victim, source, total)
 	# take_damage() returns the part that reached HEALTH, so the difference is
@@ -4334,6 +4345,9 @@ func _bury(victim: UnitInstance, killer_uid: int, frozen: bool,
 		return
 	if victim.structure:
 		# A crystal is not a body: nothing raises it and nobody grieves for it.
+		return
+	if rogue != null and rogue.on_death(victim):
+		# Roguelike: a Hydra got back up, so this death never finished.
 		return
 	if boss_fight != null and victim.team == boss_fight.boss_team() and not victim.boss:
 		boss_fight.on_minion_fell(victim)

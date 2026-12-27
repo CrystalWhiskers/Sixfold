@@ -808,6 +808,8 @@ func _apply(e: Dictionary) -> void:
 				Color(0.98, 0.52, 0.40))
 		"beam":
 			_show_beam(e)
+		"rogue_proc":
+			_view.spawn_label(_at(int(e.uid), e.cell), String(e.text), e.color)
 		"blocked":
 			var bv := _view.view_for(e.uid)
 			if bv != null:
