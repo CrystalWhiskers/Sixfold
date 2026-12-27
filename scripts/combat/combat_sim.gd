@@ -665,7 +665,7 @@ func _decide(u: UnitInstance) -> void:
 		# bounded — see kite_hold. One step back, then a full attack cycle of
 		# shooting, then it may give ground again. That is a unit that fights at its
 		# range rather than one that walks backwards for the whole round.
-		if _give_ground(u, reach):
+		if (rogue == null or not rogue.charging(u)) and _give_ground(u, reach):
 			return
 		if u.can_attack_now():
 			_begin_attack(u)
@@ -682,6 +682,10 @@ func _decide(u: UnitInstance) -> void:
 	# grounds that the unit has run out of patience, which is not a claim about
 	# distance at all.
 	if is_impatient(u) and _smash_through(u):
+		return
+	if rogue != null and rogue.holding(u):
+		# Roguelike: ordered to hold. Fight whatever is in reach, take no step.
+		_swing_at_hand(u)
 		return
 	# In range but behind a wall: close in until there is a shot. Targeting is
 	# deliberately not gated on sight, or a unit with no clear shot would stand
@@ -928,6 +932,11 @@ func _mark_for(u: UnitInstance) -> UnitInstance:
 			best_d = d
 	if best != null:
 		return best
+	if rogue != null:
+		# Roguelike boss level: the player picked who everyone goes for.
+		var forced := rogue.forced_target(u)
+		if forced != null:
+			return forced
 	if boss_fight != null and u.team == boss_fight.boss_team():
 		return boss_fight.minion_target(u)
 	if boss_fight != null and u.team == boss_fight.player_team():
@@ -4275,6 +4284,8 @@ func _damage(victim: UnitInstance, amount: float, source: UnitInstance,
 		# Boss defence: her ranged resistance and the cap on any single blow, last,
 		# on the final figure — so nothing can delete a health bar in one hit.
 		total = boss_fight.shape_boss_damage(total, source)
+	if rogue != null:
+		total = rogue.shape_damage(total, victim)
 	var landed := victim.take_damage(total)
 	_harden(victim)
 	_drain_life(source, victim, total, landed)

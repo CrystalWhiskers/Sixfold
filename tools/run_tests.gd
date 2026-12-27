@@ -226,6 +226,7 @@ func _initialize() -> void:
 	_test_presets()
 	_test_commanders()
 	_test_rogue()
+	_test_rogue_orders()
 	_test_fast_pathfinder_matches()
 	_test_mirror_matchup_is_fair()
 
@@ -16600,6 +16601,61 @@ func _test_rogue() -> void:
 	var seven := _rogue_sim([[&"conjurer", 8, RogueRun.PLAYER, Vector2i(2, 7)], [&"lancer", 1, RogueRun.ENEMY, Vector2i(2, 2)]], {})
 	seven.sim.run()
 	_check("a tier 8 unit fights without trouble", seven.sim.is_finished())
+	BoardModel.reset_map()
+
+
+func _test_rogue_orders() -> void:
+	## The Roguelike boss level's controls: focus, hold, charge, Rally, Bulwark.
+	var o := _rogue_sim([[&"lancer", 2, RogueRun.PLAYER, Vector2i(2, 6)], [&"archer", 2, RogueRun.PLAYER, Vector2i(3, 8)],
+		[&"warden", 1, RogueRun.ENEMY, Vector2i(2, 4)], [&"archer", 1, RogueRun.ENEMY, Vector2i(5, 0)]], {})
+	var sim: CombatSim = o.sim
+	var h: RogueHooks = o.hooks
+	h.commander_team = RogueRun.PLAYER
+	var lan: UnitInstance = o.units[0]
+	var arc: UnitInstance = o.units[1]
+	var near: UnitInstance = o.units[2]
+	var far: UnitInstance = o.units[3]
+	_check("rogue orders: without a focus a unit goes for the nearest enemy", sim._mark_for(lan) == near)
+	_check("tapping an enemy focuses it", h.set_focus(far) and sim._mark_for(lan) == far and sim._mark_for(arc) == far)
+	_check("your own units cannot be focused", not h.set_focus(arc))
+	_check("the enemy is not affected by your focus", sim._mark_for(near) != far)
+	h.clear_focus()
+	_check("and clearing it lets them choose again", sim._mark_for(lan) == near)
+	var mv := lan.stat(StatModifier.Stat.MOVE_TIME)
+	var atk := lan.stat(StatModifier.Stat.ATTACK_DAMAGE)
+	h.set_order(RogueHooks.ORDER_CHARGE)
+	_check("Charge: faster and harder-hitting", lan.stat(StatModifier.Stat.MOVE_TIME) < mv * 0.8
+		and lan.stat(StatModifier.Stat.ATTACK_DAMAGE) > atk * 1.1 and h.charging(lan) and not h.charging(near))
+	h.set_order(RogueHooks.ORDER_HOLD)
+	_check("leaving Charge takes the boost away", is_equal_approx(lan.stat(StatModifier.Stat.MOVE_TIME), mv))
+	var start := lan.cell
+	for k in int(3.0 / CombatSim.TICK):
+		sim.step()
+	_check("Hold: your units take no step", lan.cell == start and arc.cell == Vector2i(3, 8), "%s" % lan.cell)
+	var rel := _rogue_sim([[&"lancer", 1, RogueRun.PLAYER, Vector2i(2, 9)], [&"colossus", 1, RogueRun.ENEMY, Vector2i(2, 0)]], {})
+	rel.hooks.commander_team = RogueRun.PLAYER
+	rel.hooks.set_order(RogueHooks.ORDER_HOLD)
+	for k in int(1.0 / CombatSim.TICK):
+		rel.sim.step()
+	var held_at: Vector2i = rel.units[0].cell
+	rel.hooks.set_order(RogueHooks.ORDER_FREE)
+	for k in int(1.5 / CombatSim.TICK):
+		rel.sim.step()
+	_check("released, they move again", held_at == Vector2i(2, 9) and rel.units[0].cell != held_at, "%s" % rel.units[0].cell)
+	var a0 := arc.stat(StatModifier.Stat.ATTACK_DAMAGE)
+	_check("Rally goes off", h.use_command(&"rally"))
+	_check("and the army rages", is_equal_approx(arc.stat(StatModifier.Stat.ATTACK_DAMAGE), a0 * 1.5))
+	_check("then it is on cooldown", not h.use_command(&"rally") and h.command_cooldown_left(&"rally") > 30.0)
+	for k in int(6.5 / CombatSim.TICK):
+		h._tick_commands(CombatSim.TICK)
+	_check("and the rage wears off", is_equal_approx(arc.stat(StatModifier.Stat.ATTACK_DAMAGE), a0))
+	arc.shield = 0.0
+	var hp := arc.current_hp
+	_check("Bulwark goes off", h.use_command(&"bulwark"))
+	sim._damage(arc, 40.0, near)
+	_check("and nothing hurts your army while it lasts", is_equal_approx(arc.current_hp, hp))
+	var no := _rogue_sim([[&"lancer", 1, RogueRun.PLAYER, Vector2i(2, 6)], [&"lancer", 1, RogueRun.ENEMY, Vector2i(2, 4)]], {})
+	_check("ordinary levels take no orders", not no.hooks.use_command(&"rally"))
 	BoardModel.reset_map()
 
 

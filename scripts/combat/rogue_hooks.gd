@@ -120,6 +120,7 @@ func on_death(victim: UnitInstance) -> bool:
 
 func tick() -> void:
 	var dt := CombatSim.TICK
+	_tick_commands(dt)
 	var i := _burns.size() - 1
 	while i >= 0:
 		var b: Dictionary = _burns[i]
@@ -139,3 +140,143 @@ func tick() -> void:
 
 func _proc(u: UnitInstance, text: String, color: Color) -> void:
 	sim._emit("rogue_proc", {uid = u.uid, cell = u.cell, text = text, color = color})
+
+
+# --- Boss level controls ---------------------------------------------------------
+#
+# On the boss level the fight runs live and the player gives orders. Everything is
+# on the simulation's clock, so an order lands on the very next tick.
+
+const ORDER_FREE := "free"
+const ORDER_HOLD := "hold"
+const ORDER_CHARGE := "charge"
+const CHARGE_MOVE := -0.35
+const CHARGE_DAMAGE := 0.15
+
+const COMMANDS := {
+	&"rally": {name = "Rally", cooldown = 40.0, seconds = 6.0, boost = 0.5,
+		note = "Your whole army rages: +50% attack and attack speed for 6 seconds."},
+	&"bulwark": {name = "Bulwark", cooldown = 35.0, seconds = 3.0,
+		note = "Nothing can hurt your army for 3 seconds."},
+}
+
+## The side taking orders (the player's), or -1 when nobody is.
+var commander_team := -1
+var order := ORDER_FREE
+var focus: UnitInstance = null
+var _ready_at: Dictionary = {}
+var _rally_left := 0.0
+var bulwark_left := 0.0
+var _rally_mods: Array[StatModifier] = []
+var _charge_mods: Array[StatModifier] = []
+
+
+func _elapsed() -> float:
+	return sim.elapsed if sim != null else 0.0
+
+
+func set_focus(u: UnitInstance) -> bool:
+	## Every unit of yours goes for this enemy while it lives.
+	if u == null or not u.is_alive() or u.team == commander_team:
+		return false
+	focus = u
+	_proc(u, "FOCUS", Color(1.0, 0.85, 0.30))
+	return true
+
+
+func clear_focus() -> void:
+	focus = null
+
+
+func forced_target(u: UnitInstance) -> UnitInstance:
+	if u.team != commander_team or focus == null:
+		return null
+	if not focus.is_alive():
+		focus = null
+		return null
+	return focus
+
+
+func set_order(o: String) -> void:
+	## Hold: nobody of yours takes a step, they fight what reaches them. Charge:
+	## faster, a little harder-hitting, and nobody backs off to keep their range.
+	if o == order:
+		return
+	_clear_charge()
+	order = o
+	if o == ORDER_CHARGE:
+		for u in sim._units:
+			if u.team == commander_team and u.is_alive() and not u.structure:
+				var mv := StatModifier.make(StatModifier.Stat.MOVE_TIME, StatModifier.Mode.PERCENT, CHARGE_MOVE)
+				var dm := StatModifier.make(StatModifier.Stat.ATTACK_DAMAGE, StatModifier.Mode.PERCENT, CHARGE_DAMAGE)
+				u.add_battle_modifier(mv)
+				u.add_battle_modifier(dm)
+				_charge_mods.append(mv)
+				_charge_mods.append(dm)
+	sim._emit("rogue_order", {order = o})
+
+
+func _clear_charge() -> void:
+	if _charge_mods.is_empty():
+		return
+	for u in sim._units:
+		for m in _charge_mods:
+			u.battle_modifiers.erase(m)
+	_charge_mods.clear()
+
+
+func holding(u: UnitInstance) -> bool:
+	return order == ORDER_HOLD and u.team == commander_team
+
+
+func charging(u: UnitInstance) -> bool:
+	return order == ORDER_CHARGE and u.team == commander_team
+
+
+func command_cooldown_left(id: StringName) -> float:
+	return maxf(float(_ready_at.get(id, 0.0)) - _elapsed(), 0.0)
+
+
+func use_command(id: StringName) -> bool:
+	if commander_team < 0 or not COMMANDS.has(id) or command_cooldown_left(id) > 0.0 or sim.is_finished():
+		return false
+	var c: Dictionary = COMMANDS[id]
+	_ready_at[id] = _elapsed() + float(c.cooldown)
+	match id:
+		&"rally":
+			_end_rally()
+			_rally_left = float(c.seconds)
+			for u in sim._units:
+				if u.team == commander_team and u.is_alive() and not u.structure:
+					for st in [StatModifier.Stat.ATTACK_DAMAGE, StatModifier.Stat.ATTACK_SPEED]:
+						var m := StatModifier.make(st, StatModifier.Mode.PERCENT, float(c.boost))
+						u.add_battle_modifier(m)
+						_rally_mods.append(m)
+		&"bulwark":
+			bulwark_left = float(c.seconds)
+	sim._emit("commander", {command = String(id), name = c.name, seconds = float(c.seconds),
+		cooldown = float(c.cooldown), cell = Vector2i.ZERO})
+	return true
+
+
+func _end_rally() -> void:
+	for u in sim._units:
+		for m in _rally_mods:
+			u.battle_modifiers.erase(m)
+	_rally_mods.clear()
+	_rally_left = 0.0
+
+
+func shape_damage(total: float, victim: UnitInstance) -> float:
+	if bulwark_left > 0.0 and victim.team == commander_team:
+		return 0.0
+	return total
+
+
+func _tick_commands(dt: float) -> void:
+	if _rally_left > 0.0:
+		_rally_left -= dt
+		if _rally_left <= 0.0:
+			_end_rally()
+	if bulwark_left > 0.0:
+		bulwark_left = maxf(bulwark_left - dt, 0.0)

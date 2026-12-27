@@ -145,6 +145,7 @@ func _build_ui() -> void:
 	_speed_btn = _button("Speed x1", _on_speed, 120)
 	row.add_child(_speed_btn)
 	row.add_child(_button("Menu", _on_menu, 120))
+	_build_boss_row(root)
 
 
 func _card(parent: Container, title: String, body: String, btn: String, cb: Callable, tint: Color,
@@ -421,6 +422,7 @@ func _on_speed() -> void:
 
 
 func _on_menu() -> void:
+	live = false
 	_player.stop()
 	get_tree().change_scene_to_file(MENU_SCENE)
 
@@ -444,7 +446,7 @@ func start_fight() -> void:
 	phase = "battle"
 	_selected = Vector2i(-1, -1)
 	_rebuild_board()
-	var hooks := RogueHooks.new()
+	hooks = RogueHooks.new()
 	BoardModel.reset_map()
 	board = BoardModel.new()
 	run.build_board(board, hooks)
@@ -452,10 +454,21 @@ func start_fight() -> void:
 	_view.interactive = false
 	sim = CombatSim.new()
 	sim.rogue = hooks
+	# The boss level is fought live, under your orders; every other level is
+	# simulated whole and played back.
+	live = run.node() == "boss"
+	if live:
+		hooks.commander_team = RogueRun.PLAYER
 	sim.setup(board, run.rng.randi())
-	sim.run()
+	if not live:
+		sim.run()
+	_player.live = live
+	_boss_row.visible = live
+	_orders_line.visible = live
+	if live:
+		_refresh_orders()
 	Audio.play_round_start()
-	_status.text = "Fighting..."
+	_status.text = "The boss fight: tap an enemy to focus it, Hold or Charge, and use Rally and Bulwark." if live else "Fighting..."
 	_refresh()
 	_player.speed = SPEEDS[_speed_idx]
 	_player.play(_view, sim.events, sim.unit_map())
@@ -463,6 +476,9 @@ func start_fight() -> void:
 
 func _on_fight_over(_winner: int) -> void:
 	_player.stop()
+	live = false
+	_boss_row.visible = false
+	_orders_line.visible = false
 	var won := sim.result() == RogueRun.PLAYER
 	var was := run.node()
 	_banner.text = ("VICTORY" if was == "boss" else "LEVEL CLEARED") if won else "DEFEATED"
@@ -498,3 +514,129 @@ func _show_end() -> void:
 	_rebuild_board()
 	_view.interactive = false
 	_refresh()
+
+
+# --- Boss level controls ----------------------------------------------------------
+
+## The boss fight runs live, this far ahead of the screen, so an order shows up
+## almost at once.
+const LEAD := 0.25
+
+var hooks: RogueHooks = null
+var live := false
+var _boss_row: HBoxContainer = null
+var _order_btns: Dictionary = {}
+var _cmd_btns: Dictionary = {}
+var _orders_line: Label = null
+
+
+func _build_boss_row(root: Control) -> void:
+	_orders_line = _label(Vector2(24, 1010), 15, Color(1.0, 0.86, 0.45))
+	_orders_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_orders_line.visible = false
+	root.add_child(_orders_line)
+	_boss_row = HBoxContainer.new()
+	_boss_row.position = Vector2(24, 1080)
+	_boss_row.add_theme_constant_override("separation", 8)
+	_boss_row.visible = false
+	root.add_child(_boss_row)
+	for o in [RogueHooks.ORDER_HOLD, RogueHooks.ORDER_CHARGE]:
+		var b := _button(String(o).capitalize(), toggle_order.bind(o), 160)
+		b.toggle_mode = true
+		b.add_theme_color_override("font_pressed_color", Color(1.0, 0.85, 0.30))
+		b.add_theme_color_override("font_hover_pressed_color", Color(1.0, 0.85, 0.30))
+		_boss_row.add_child(b)
+		_order_btns[o] = b
+	for id in RogueHooks.COMMANDS:
+		var cb := _button(String(RogueHooks.COMMANDS[id].name), use_command.bind(id), 160)
+		cb.tooltip_text = String(RogueHooks.COMMANDS[id].note)
+		_boss_row.add_child(cb)
+		_cmd_btns[id] = cb
+
+
+func toggle_order(o: String) -> void:
+	if not live or hooks == null:
+		return
+	hooks.set_order(RogueHooks.ORDER_FREE if hooks.order == o else o)
+	_refresh_orders()
+
+
+func use_command(id: StringName) -> bool:
+	if not live or hooks == null:
+		return false
+	return hooks.use_command(id)
+
+
+func focus_on(u: UnitInstance) -> void:
+	## Tap an enemy: the whole army goes for it. Tap it again to let them choose.
+	if not live or hooks == null:
+		return
+	if u == null or hooks.focus == u:
+		hooks.clear_focus()
+	else:
+		hooks.set_focus(u)
+	_refresh_orders()
+
+
+func _refresh_orders() -> void:
+	if hooks == null:
+		return
+	for o in _order_btns:
+		_order_btns[o].set_pressed_no_signal(hooks.order == o)
+	for id in _cmd_btns:
+		var left := hooks.command_cooldown_left(id)
+		var nm := String(RogueHooks.COMMANDS[id].name)
+		var txt := nm if left <= 0.0 else "%s %ds" % [nm, ceili(left)]
+		if _cmd_btns[id].text != txt:
+			_cmd_btns[id].text = txt
+		_cmd_btns[id].disabled = left > 0.0 or not live
+	var f := "none (tap an enemy)"
+	if hooks.focus != null and hooks.focus.is_alive():
+		f = "%s T%d" % [RogueContent.unit_for(hooks.focus.data.id, 1).display_name, hooks.focus.data.tier]
+	var o := {RogueHooks.ORDER_FREE: "Free", RogueHooks.ORDER_HOLD: "Hold", RogueHooks.ORDER_CHARGE: "Charge"}
+	var txt2 := "Order: %s   ·   Focus: %s" % [o[hooks.order], f]
+	if hooks.bulwark_left > 0.0:
+		txt2 += "   ·   BULWARK"
+	_orders_line.text = txt2
+
+
+func _process(_delta: float) -> void:
+	if not live or sim == null:
+		return
+	if not sim.is_finished():
+		sim.step_until(_player.clock() + LEAD)
+		if sim.is_finished():
+			_player.live = false
+	_refresh_orders()
+	if hooks.focus != null and hooks.focus.is_alive():
+		var v := _view.view_for(hooks.focus.uid)
+		if v != null and Engine.get_process_frames() % 20 == 0:
+			_view.flash_cells([_view.pos_to_cell(v.position)], Color(1.0, 0.85, 0.30, 0.45), 0.3)
+
+
+func enemy_at_screen(at: Vector2) -> UnitInstance:
+	## The enemy drawn nearest a tap on the board, if the tap is on one.
+	var best: UnitInstance = null
+	var best_d := _view.tile_size * 0.75
+	for u in sim._units:
+		if u.team != RogueRun.ENEMY or not u.is_alive():
+			continue
+		var v := _view.view_for(u.uid)
+		if v == null:
+			continue
+		var d := v.global_position.distance_to(at)
+		if d < best_d:
+			best = u
+			best_d = d
+	return best
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not live or not (event is InputEventMouseButton):
+		return
+	var mb := event as InputEventMouseButton
+	if mb.button_index != MOUSE_BUTTON_LEFT or not mb.pressed or not BOARD_AREA.has_point(mb.position):
+		return
+	var u := enemy_at_screen(get_viewport().get_canvas_transform().affine_inverse() * mb.position)
+	if u != null:
+		focus_on(u)

@@ -80,6 +80,42 @@ func _ready() -> void:
 			_check("taking one moves on", run.level == lvl + 1 and scn.phase != "reward")
 	print("  (cleared %d, shops %d, lives %d, level %d)" % [cleared, shops, run.lives, run.level + 1])
 	_check("the run got somewhere", run.level >= 3 or run.is_over())
+	# The boss level, fought live under orders.
+	if run.is_over():
+		run.start(99)
+		run.quick_start()
+	run.lives = 3
+	run.level = RogueRun.LEVELS.size() - 1
+	for k in 6:
+		run.add_unit(RogueRun.ROSTER[k], 4, [])
+	scn._enter_level()
+	scn._player.speed = 4.0
+	scn.start_fight()
+	_check("the boss level is fought live", scn.live and scn._player.live and not scn.sim.is_finished())
+	_check("with the order buttons on screen", scn._boss_row.visible and scn._orders_line.visible)
+	await get_tree().create_timer(0.5).timeout
+	var boss_u: UnitInstance = null
+	for u in scn.sim._units:
+		if u.team == RogueRun.ENEMY and u.data.id == RogueRun.BOSS_UNIT:
+			boss_u = u
+	var bv: UnitView = scn._view.view_for(boss_u.uid)
+	_check("tapping the warlord finds it", scn.enemy_at_screen(bv.global_position) == boss_u)
+	scn.focus_on(boss_u)
+	_check("and focuses it", scn.hooks.focus == boss_u and scn._orders_line.text.contains("Tyrant"))
+	scn.toggle_order(RogueHooks.ORDER_CHARGE)
+	_check("Charge is on", scn.hooks.order == RogueHooks.ORDER_CHARGE and scn._order_btns[RogueHooks.ORDER_CHARGE].button_pressed)
+	scn.toggle_order(RogueHooks.ORDER_CHARGE)
+	_check("and off again", scn.hooks.order == RogueHooks.ORDER_FREE)
+	_check("Rally fires", scn.use_command(&"rally"))
+	await get_tree().create_timer(0.3).timeout
+	_check("and its button shows the cooldown", scn._cmd_btns[&"rally"].disabled and scn._cmd_btns[&"rally"].text.contains("s"))
+	var bt := 0.0
+	while scn.phase == "battle" and bt < 400.0:
+		await get_tree().process_frame
+		bt += get_process_delta_time()
+	await get_tree().create_timer(1.5).timeout
+	_check("the boss fight ends", scn.phase != "battle" and not scn._boss_row.visible, "after %.0fs" % bt)
+	print("  (boss: %s)" % ("won" if run.won else "lost"))
 	Engine.time_scale = 1.0
 	print("%d passed, %d failed" % [_passed, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
