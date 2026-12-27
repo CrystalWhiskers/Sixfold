@@ -17,6 +17,10 @@ const LEVELS: Array[String] = [
 const START_LIVES := 3
 const START_CASH := 5
 const START_UNITS: Array[StringName] = [&"warden", &"archer", &"lancer"]
+## The opening draft: pick this many from DRAFT_SIZE choices. Your loadout does
+## not matter here; the run is built from what you pick.
+const DRAFT_PICKS := 3
+const DRAFT_SIZE := 6
 const MAX_TRAITS := 3
 const REROLL_COST := 2
 
@@ -41,6 +45,9 @@ var roster: Array[Dictionary] = []
 var relics: Array[StringName] = []
 var shop: Array[Dictionary] = []
 var rewards: Array[Dictionary] = []
+## The opening draft still on offer, and how many picks are left.
+var draft: Array[Dictionary] = []
+var draft_left := 0
 ## Recipes found this run, by result id.
 var found: Dictionary = {}
 var won := false
@@ -63,6 +70,41 @@ func start(seed_value: int) -> void:
 	found.clear()
 	won = false
 	lost = false
+	roll_draft()
+
+
+func roll_draft() -> void:
+	## Six units to start the run with, one of them special; you take three.
+	draft.clear()
+	draft_left = DRAFT_PICKS
+	var pool := ROSTER.duplicate()
+	for i in DRAFT_SIZE - 1:
+		var id: StringName = pool.pop_at(rng.randi_range(0, pool.size() - 1))
+		draft.append({kind = "unit", id = id, tier = 1, traits = [], price = 0})
+	var sp := RogueContent.findable_specials()
+	draft.append({kind = "unit", id = sp[rng.randi_range(0, sp.size() - 1)], tier = 1, traits = [], price = 0})
+
+
+func take_draft(i: int) -> bool:
+	if draft_left <= 0 or i < 0 or i >= draft.size():
+		return false
+	var o: Dictionary = draft[i]
+	add_unit(o.id, 1, o.traits)
+	draft.remove_at(i)
+	draft_left -= 1
+	if draft_left <= 0:
+		draft.clear()
+	return true
+
+
+func drafting() -> bool:
+	return draft_left > 0
+
+
+func quick_start() -> void:
+	## Skip the draft with the default three (the tests use this).
+	draft.clear()
+	draft_left = 0
 	for id in START_UNITS:
 		add_unit(id, 1, [])
 
@@ -230,9 +272,7 @@ func combine_relics(a: StringName, b: StringName) -> StringName:
 # --- Offers: rewards and the shop ---------------------------------------------------
 
 func _unit_offer(special_chance: float) -> Dictionary:
-	var tier := 1
-	if level >= 6 and rng.randf() < 0.35:
-		tier = 2
+	var tier := offer_tier(special_chance > 0.5)
 	if rng.randf() < special_chance:
 		var sp := RogueContent.findable_specials()
 		var id: StringName = sp[rng.randi_range(0, sp.size() - 1)]
@@ -244,6 +284,16 @@ func _unit_offer(special_chance: float) -> Dictionary:
 		traits.append(keys[rng.randi_range(0, keys.size() - 1)])
 	var price := unit_price(oid, tier) + (2 if not traits.is_empty() else 0)
 	return {kind = "unit", id = oid, tier = tier, traits = traits, price = price}
+
+
+func offer_tier(elite := false) -> int:
+	## Units on offer come in different tiers: mostly low early, higher as the run
+	## goes on, and a tier more after an elite.
+	var top := 1 + level / 3 + (1 if elite else 0)
+	var tier := 1
+	while tier < top and rng.randf() < 0.55:
+		tier += 1
+	return tier
 
 
 func _relic_offer(taken: Array) -> Dictionary:
@@ -357,7 +407,7 @@ func enemy_army() -> Array[Dictionary]:
 	var n := node()
 	var out: Array[Dictionary] = []
 	var count := mini(2 + int(level * 0.8), 12)
-	var base_tier := 1 + level / 4
+	var base_tier := 1 + level / 3
 	if n == "elite":
 		count += 1
 	var cells := BoardModel.new().deploy_cells(ENEMY)
@@ -456,6 +506,7 @@ static func offer_text(o: Dictionary) -> String:
 		var tr: Dictionary = RogueContent.TRAITS[x]
 		lines.append("%s (%s): %s" % [tr.name, tr.kind, tr.text])
 	var d := RogueContent.unit_for(o.id, int(o.tier))
-	if t.is_empty() and d != null:
-		lines.append("%s unit, no traits." % d.range_name())
+	if d != null:
+		lines.push_front("%s · %d health · %d attack%s" % [d.range_name(), roundi(d.max_hp), roundi(d.attack_damage),
+			(" · " + d.ability.display_name) if d.ability != null else ""])
 	return "\n".join(lines)

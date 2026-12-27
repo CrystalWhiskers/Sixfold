@@ -205,9 +205,31 @@ static func special_unit(id: StringName, tier := 1) -> UnitData:
 	return list[clampi(tier, 1, list.size()) - 1]
 
 
+## Past a unit's last real tier (6 for most), every tier up multiplies its health
+## and attack by this. A run has no tier cap.
+const BEYOND_GROWTH := 1.8
+
+static var _beyond: Dictionary = {}
+
+
 static func unit_for(id: StringName, tier := 1) -> UnitData:
-	## Any unit of a run at a tier: a special one, or an ordinary one from data/units.
-	if is_special(id):
-		return special_unit(id, tier)
-	var base := base_unit(id)
-	return BoardModel.at_tier(base, tier) if base != null else null
+	## Any unit of a run at any tier: a special one or an ordinary one, and past its
+	## last tier a stronger copy of that last tier, made once and kept.
+	var first := special_unit(id, 1) if is_special(id) else base_unit(id)
+	if first == null:
+		return null
+	var top := first
+	while top.next_tier != null and top.tier < tier:
+		top = top.next_tier
+	if top.tier >= tier:
+		return top
+	var key := "%s:%d" % [id, tier]
+	if not _beyond.has(key):
+		var d: UnitData = top.duplicate(false)
+		var f := pow(BEYOND_GROWTH, float(tier - top.tier))
+		d.tier = tier
+		d.max_hp = top.max_hp * f
+		d.attack_damage = top.attack_damage * f
+		d.next_tier = null
+		_beyond[key] = d
+	return _beyond[key]

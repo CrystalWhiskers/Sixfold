@@ -206,6 +206,12 @@ func _enter_level() -> void:
 	if run.is_over():
 		_show_end()
 		return
+	if run.drafting():
+		phase = "draft"
+		_status.text = "Choose your starting units: %d more to pick." % run.draft_left
+		_rebuild_board()
+		_refresh()
+		return
 	if run.node() == "shop":
 		phase = "shop"
 		run.roll_shop()
@@ -223,7 +229,7 @@ func _rebuild_board() -> void:
 	BoardModel.reset_map()
 	board = BoardModel.new()
 	var hooks := RogueHooks.new()
-	if phase == "shop":
+	if phase == "shop" or phase == "draft":
 		run.build_board(board, hooks, false)
 	else:
 		run.build_board(board, hooks)
@@ -261,11 +267,12 @@ func _refresh() -> void:
 func _refresh_buttons() -> void:
 	var between := phase == "prep" or phase == "shop"
 	_fight_btn.visible = phase != "battle"
-	_fight_btn.disabled = phase == "reward"
+	_fight_btn.disabled = phase == "reward" or phase == "draft"
 	match phase:
 		"prep": _fight_btn.text = "Fight"
 		"shop": _fight_btn.text = "Leave Shop"
 		"reward": _fight_btn.text = "Pick one"
+		"draft": _fight_btn.text = "Pick %d" % run.draft_left
 		"over": _fight_btn.text = "New Run"
 	_extra_btn.visible = phase == "shop" or (phase == "reward")
 	_extra_btn.text = "Reroll $%d" % RogueRun.REROLL_COST if phase == "shop" else "Skip (+$2)"
@@ -299,6 +306,11 @@ func _refresh_info() -> void:
 func _refresh_cards() -> void:
 	_clear_cards()
 	match phase:
+		"draft":
+			for i in run.draft.size():
+				var o: Dictionary = run.draft[i]
+				_card(_cards if i < 3 else _cards2, RogueRun.offer_name(o), RogueRun.offer_text(o), "Take",
+					_on_draft.bind(i), offer_tint(o), true, 100.0)
 		"reward":
 			for i in run.rewards.size():
 				var o: Dictionary = run.rewards[i]
@@ -363,6 +375,16 @@ func _on_take(i: int) -> void:
 	_status.text = "Took %s." % RogueRun.offer_name(o) if o.kind == "relic" or room \
 		else "No room for %s, so it was sold." % RogueRun.offer_name(o)
 	_enter_level()
+
+
+func _on_draft(i: int) -> void:
+	var o: Dictionary = run.draft[i]
+	run.take_draft(i)
+	_enter_level()
+	if run.drafting():
+		_status.text = "Took %s. %d more to pick." % [RogueRun.offer_name(o), run.draft_left]
+	else:
+		_status.text = "Took %s. Your run begins: arrange them and fight." % RogueRun.offer_name(o)
 
 
 func _on_buy(i: int) -> void:

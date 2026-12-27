@@ -16424,8 +16424,18 @@ func _rogue_sim(units: Array, traits: Dictionary) -> Dictionary:
 
 func _test_rogue() -> void:
 	## The Roguelike mode: a run's rules, the special units, the recipes, the traits.
+	var dr := RogueRun.new()
+	dr.start(55)
+	_check("rogue: a run opens on a draft of six, one of them special, and no units yet",
+		dr.drafting() and dr.draft.size() == RogueRun.DRAFT_SIZE and dr.roster.is_empty()
+		and RogueContent.is_special(dr.draft[RogueRun.DRAFT_SIZE - 1].id))
+	dr.take_draft(0)
+	dr.take_draft(0)
+	dr.take_draft(0)
+	_check("you pick three and the draft is over", dr.roster.size() == 3 and not dr.drafting() and not dr.take_draft(0))
 	var run := RogueRun.new()
 	run.start(1234)
+	run.quick_start()
 	_check("rogue: a run starts with 3 units, 3 lives and some cash",
 		run.roster.size() == 3 and run.lives == 3 and run.cash == RogueRun.START_CASH and run.node() == "battle")
 	run.level = 3
@@ -16508,6 +16518,7 @@ func _test_rogue() -> void:
 	# A whole fight runs.
 	var r4 := RogueRun.new()
 	r4.start(77)
+	r4.quick_start()
 	var fb := BoardModel.new()
 	var fh := RogueHooks.new()
 	r4.build_board(fb, fh)
@@ -16567,6 +16578,28 @@ func _test_rogue() -> void:
 	var buddy: UnitInstance = wh.units[1]
 	_check("Warcry: neighbours start the fight stronger",
 		buddy.stat(StatModifier.Stat.ATTACK_DAMAGE) > buddy.data.attack_damage * 1.15)
+	# No tier cap in a run.
+	var t7 := RogueContent.unit_for(&"lancer", 7)
+	var t6 := RogueContent.unit_for(&"lancer", 6)
+	var t9 := RogueContent.unit_for(&"stormbow", 9)
+	_check("rogue: tier 7 exists and is stronger than tier 6", t7 != null and t7.tier == 7 and t7.max_hp > t6.max_hp * 1.5)
+	_check("and so does a tier 9 special", t9 != null and t9.tier == 9 and t9.id == &"stormbow")
+	var cap_run := RogueRun.new()
+	cap_run.start(3)
+	cap_run.quick_start()
+	cap_run.roster[0].tier = 6
+	cap_run.level = 5
+	cap_run.add_unit(cap_run.roster[0].id, 6, [])
+	_check("two tier 6 units merge into a tier 7", cap_run.move_unit(cap_run.roster[3].cell, cap_run.roster[0].cell) == "merged"
+		and int(cap_run.roster[0].tier) == 7)
+	var tiers := {}
+	cap_run.level = 9
+	for k in 200:
+		tiers[cap_run.offer_tier()] = true
+	_check("late in a run, offers come in several tiers", tiers.size() >= 3, str(tiers.keys()))
+	var seven := _rogue_sim([[&"conjurer", 8, RogueRun.PLAYER, Vector2i(2, 7)], [&"lancer", 1, RogueRun.ENEMY, Vector2i(2, 2)]], {})
+	seven.sim.run()
+	_check("a tier 8 unit fights without trouble", seven.sim.is_finished())
 	BoardModel.reset_map()
 
 

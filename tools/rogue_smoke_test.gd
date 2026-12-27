@@ -33,6 +33,11 @@ func _ready() -> void:
 	add_child(scn)
 	await get_tree().process_frame
 	var run: RogueRun = scn.run
+	_check("the run opens on the draft", scn.phase == "draft" and scn._cards.get_child_count() == 3 and scn._cards2.get_child_count() == 3)
+	scn._on_draft(0)
+	scn._on_draft(0)
+	_check("each pick goes onto the board", scn.board.living_units_of(RogueRun.PLAYER).size() == 2)
+	scn._on_draft(0)
 	_check("the run opens on level 1, a battle", scn.phase == "prep" and run.level == 0)
 	_check("your three starting units are on the board", scn.board.living_units_of(RogueRun.PLAYER).size() == 3)
 	_check("and the enemy is shown", scn.board.living_units_of(RogueRun.ENEMY).size() >= 2)

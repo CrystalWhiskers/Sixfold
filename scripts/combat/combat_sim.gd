@@ -198,6 +198,9 @@ var rogue: RogueHooks = null
 
 func setup(p_board: BoardModel, p_seed: int) -> void:
 	board = p_board
+	if rogue != null:
+		# Before anything can land a blow: an opener at the bell already counts.
+		rogue.sim = self
 	rng.seed = p_seed
 	elapsed = 0.0
 	events.clear()
@@ -251,7 +254,6 @@ func setup(p_board: BoardModel, p_seed: int) -> void:
 	_resolve_openers()
 	_tick_counts()
 	if rogue != null:
-		rogue.sim = self
 		rogue.start()
 
 
@@ -2743,12 +2745,21 @@ func _resolve_mana_aura(u: UnitInstance, ab: AbilityData) -> void:
 
 func _summon_shape(u: UnitInstance, ab: AbilityData) -> UnitData:
 	if not ab.summon_random:
-		return BoardModel.at_tier(ab.summon_unit, u.data.tier)
+		# A Roguelike unit can be past tier 6; its summons stop at their own top tier.
+		var row := BoardModel.at_tier(ab.summon_unit, u.data.tier)
+		return row if row != null else _top_tier(ab.summon_unit)
 	var pool := _random_summon_pool(u.team)
 	if pool.is_empty():
 		return null
 	var pick: UnitData = pool[rng.randi_range(0, pool.size() - 1)]
-	return BoardModel.at_tier(pick, u.data.tier)
+	var got := BoardModel.at_tier(pick, u.data.tier)
+	return got if got != null else _top_tier(pick)
+
+
+static func _top_tier(d: UnitData) -> UnitData:
+	while d != null and d.next_tier != null:
+		d = d.next_tier
+	return d
 
 
 func _random_summon_pool(team: int) -> Array[UnitData]:
