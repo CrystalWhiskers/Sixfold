@@ -21,6 +21,10 @@ const TRAITS := {
 	&"thorns": {name = "Thorns", kind = "Passive", text = "Whoever hits it takes 25% of the hit back."},
 	&"regen": {name = "Regrowth", kind = "Passive", text = "Heals 3% of its health every second."},
 	&"aura": {name = "Warcry", kind = "Passive", text = "Allies within 1 tile start the fight with +20% attack and attack speed."},
+	&"frostbite": {name = "Frostbite", kind = "On hit", text = "20% chance to freeze the target solid for 1 s."},
+	&"chill": {name = "Chill", kind = "On hit", text = "Its hits chill: the target attacks 30% slower for 3 s."},
+	&"concussive": {name = "Concussive", kind = "On hit", text = "20% chance to stun the target for 0.8 s."},
+	&"mirror": {name = "Mirror Shell", kind = "Passive", text = "Projectiles hit it for half, and 60% flies back at the shooter."},
 }
 
 
@@ -50,6 +54,15 @@ const RELICS := {
 		mods = [[StatModifier.Stat.MANA_REGEN, StatModifier.Mode.PERCENT, 0.30]]},
 	&"fang_charm": {name = "Fang Charm", text = "Heal for 10% of damage dealt.", price = 7,
 		mods = [[StatModifier.Stat.LIFESTEAL, StatModifier.Mode.FLAT, 0.10]]},
+	# Relics that feed off frozen, stunned and chilled enemies.
+	&"shatter": {name = "Shatter", text = "Your hits on frozen enemies deal +40% damage.", price = 7, mods = [],
+		flags = {frozen_bonus = 0.4}},
+	&"heavy_hand": {name = "Heavy Hand", text = "Your freezes and stuns last 50% longer.", price = 7, mods = [],
+		flags = {hold_bonus = 0.5}},
+	&"bully": {name = "Bully", text = "Your hits on stunned enemies deal +30% damage.", price = 6, mods = [],
+		flags = {stunned_bonus = 0.3}},
+	&"frost_lens": {name = "Frost Lens", text = "Your hits on chilled enemies deal +20% damage.", price = 6, mods = [],
+		flags = {chilled_bonus = 0.2}},
 	# Combined relics: only from a relic recipe.
 	&"berserker_edge": {name = "Berserker's Edge", text = "+35% attack and +35% attack speed.", price = 0, combined = true,
 		mods = [[StatModifier.Stat.ATTACK_DAMAGE, StatModifier.Mode.PERCENT, 0.35],
@@ -63,6 +76,12 @@ const RELICS := {
 	&"windrunner": {name = "Windrunner", text = "Move 40% faster and +25% attack speed.", price = 0, combined = true,
 		mods = [[StatModifier.Stat.MOVE_TIME, StatModifier.Mode.PERCENT, -0.40],
 			[StatModifier.Stat.ATTACK_SPEED, StatModifier.Mode.PERCENT, 0.25]]},
+	&"permafrost": {name = "Permafrost", text = "Hits on frozen enemies +80%; freezes and stuns last 75% longer.", price = 0, combined = true,
+		mods = [], flags = {frozen_bonus = 0.8, hold_bonus = 0.75}},
+	&"thunderclap": {name = "Thunderclap", text = "Hits on stunned enemies +60%; freezes and stuns last 75% longer.", price = 0, combined = true,
+		mods = [], flags = {stunned_bonus = 0.6, hold_bonus = 0.75}},
+	&"deep_winter": {name = "Deep Winter", text = "Hits on chilled enemies +40% and on frozen enemies +40%.", price = 0, combined = true,
+		mods = [], flags = {chilled_bonus = 0.4, frozen_bonus = 0.4}},
 }
 
 ## Own both relics and they can be combined into the third.
@@ -71,6 +90,9 @@ const RELIC_RECIPES := [
 	[&"iron_hide", &"plating", &"fortress"],
 	[&"fang_charm", &"battery", &"blood_magic"],
 	[&"fleet_boots", &"quickdraw", &"windrunner"],
+	[&"shatter", &"heavy_hand", &"permafrost"],
+	[&"bully", &"heavy_hand", &"thunderclap"],
+	[&"frost_lens", &"shatter", &"deep_winter"],
 ]
 
 
@@ -122,6 +144,14 @@ const SPECIALS := {
 		traits = [&"aura"]},
 	&"oathkeeper": {name = "Oathkeeper", base = &"bannerman", accent = Color(0.85, 0.85, 0.95), hp = 1.2, dmg = 1.0,
 		traits = [&"rally"]},
+	&"rimeblade": {name = "Rimeblade", base = &"swordman", accent = Color(0.62, 0.85, 1.0), hp = 1.1, dmg = 1.1,
+		traits = [&"frostbite"]},
+	&"sleetcaller": {name = "Sleetcaller", base = &"archer", accent = Color(0.75, 0.90, 0.98), hp = 1.0, dmg = 1.05,
+		traits = [&"chill"]},
+	&"thunderhoof": {name = "Thunderhoof", base = &"breaker", accent = Color(0.95, 0.85, 0.35), hp = 1.15, dmg = 1.05,
+		traits = [&"concussive"]},
+	&"mirrorguard": {name = "Mirrorguard", base = &"aegis", accent = Color(0.82, 0.88, 0.95), hp = 1.2, dmg = 1.0,
+		traits = [&"mirror"]},
 	# Merged specials: only from a unit recipe.
 	&"tempest_lord": {name = "Tempest Lord", base = &"culverin", accent = Color(0.70, 0.55, 1.0), hp = 1.5, dmg = 1.5,
 		traits = [&"burn", &"chain"], merged = true},
@@ -133,6 +163,12 @@ const SPECIALS := {
 		traits = [&"lifesteal", &"aura"], merged = true},
 	&"martyr_saint": {name = "Martyr Saint", base = &"seraph", accent = Color(1.0, 0.92, 0.65), hp = 1.6, dmg = 1.3,
 		traits = [&"rally", &"regen"], merged = true},
+	&"winters_heart": {name = "Winter's Heart", base = &"stasis", accent = Color(0.55, 0.80, 1.0), hp = 1.6, dmg = 1.4,
+		traits = [&"frostbite", &"chill"], merged = true},
+	&"stormwall": {name = "Stormwall", base = &"colossus", accent = Color(0.90, 0.80, 0.45), hp = 1.7, dmg = 1.3,
+		traits = [&"concussive", &"mirror"], merged = true},
+	&"glacier_ram": {name = "Glacier Ram", base = &"breaker", accent = Color(0.50, 0.75, 0.95), hp = 1.6, dmg = 1.4,
+		traits = [&"frostbite", &"concussive"], merged = true},
 }
 
 ## Two specials of the same tier merge into the third, at that tier.
@@ -142,6 +178,9 @@ const UNIT_RECIPES := [
 	[&"cinderkeg", &"hydra_knight", &"brood_bomb"],
 	[&"bloodfang", &"warchanter", &"blood_herald"],
 	[&"oathkeeper", &"mossback", &"martyr_saint"],
+	[&"rimeblade", &"sleetcaller", &"winters_heart"],
+	[&"thunderhoof", &"mirrorguard", &"stormwall"],
+	[&"rimeblade", &"thunderhoof", &"glacier_ram"],
 ]
 
 static var _chains: Dictionary = {}

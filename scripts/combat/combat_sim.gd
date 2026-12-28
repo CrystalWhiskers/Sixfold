@@ -1760,7 +1760,7 @@ func _resolve_hook(u: UnitInstance, ab: AbilityData) -> void:
 			duration = HOOK_PULL_TIME, anchored = true})
 		var held := hook_stun_of(u, ab) * (BOSS_CHAIN_SHARE if v.boss else 1.0)
 		if held > 0.0:
-			v.stun_left = maxf(v.stun_left, held * v.hold_scale)
+			v.stun_left = maxf(v.stun_left, held * v.hold_scale * _hold_bonus(u))
 			_emit("stun", {uid = v.uid, cell = v.cell, seconds = held * v.hold_scale})
 		_damage(v, hook_damage_of(u, ab), u, true)
 		return
@@ -1776,7 +1776,7 @@ func _resolve_hook(u: UnitInstance, ab: AbilityData) -> void:
 		duration = HOOK_PULL_TIME})
 	var secs := hook_stun_of(u, ab)
 	if secs > 0.0:
-		v.stun_left = maxf(v.stun_left, secs * v.hold_scale)
+		v.stun_left = maxf(v.stun_left, secs * v.hold_scale * _hold_bonus(u))
 		_emit("stun", {uid = v.uid, cell = v.cell, seconds = secs})
 	# Damage last: it can kill, and a dead unit should not be handed a stun.
 	_damage(v, hook_damage_of(u, ab), u, true)
@@ -1923,7 +1923,7 @@ func _resolve_freeze(u: UnitInstance, ab: AbilityData) -> void:
 	# permanent lock is the one outcome nobody enjoys being on the wrong end of,
 	# and taking the better of the two keeps a second caster useful without
 	# making a target it can never act again.
-	mark.frozen_left = maxf(mark.frozen_left, seconds * mark.hold_scale)
+	mark.frozen_left = maxf(mark.frozen_left, seconds * mark.hold_scale * _hold_bonus(u))
 	mark.frozen_amp = maxf(mark.frozen_amp, amp)
 	# Whatever it was in the middle of is dropped, including a cast it had already
 	# paid the mana for.
@@ -2149,6 +2149,11 @@ func _run_charge(u: UnitInstance, ab: AbilityData, tiles: int) -> void:
 		_end_charge(u, "spent")
 
 
+func _hold_bonus(source: UnitInstance) -> float:
+	## Roguelike relics can make a side's freezes and stuns last longer.
+	return rogue.hold_mult(source.team) if rogue != null and source != null else 1.0
+
+
 func _charge_connects(u: UnitInstance, victim: UnitInstance, ab: AbilityData) -> void:
 	## The moment of impact, resolved where the runner actually ended up rather than
 	## where the lane was pointed when it set off.
@@ -2159,7 +2164,7 @@ func _charge_connects(u: UnitInstance, victim: UnitInstance, ab: AbilityData) ->
 	if secs > 0.0:
 		# Longest wins rather than adding, the same rule the freeze uses: two
 		# chargers hitting one unit should not lock it out of the round.
-		victim.stun_left = maxf(victim.stun_left, secs * victim.hold_scale)
+		victim.stun_left = maxf(victim.stun_left, secs * victim.hold_scale * _hold_bonus(u))
 		victim.state = UnitInstance.State.IDLE
 		victim.state_timer = 0.0
 		_emit("stun", {uid = victim.uid, cell = victim.cell, seconds = secs})
@@ -4285,12 +4290,12 @@ func _damage(victim: UnitInstance, amount: float, source: UnitInstance,
 		# on the final figure — so nothing can delete a health bar in one hit.
 		total = boss_fight.shape_boss_damage(total, source)
 	if rogue != null:
-		total = rogue.shape_damage(total, victim)
+		total = rogue.shape_damage(total, victim, source, is_spell)
 	var landed := victim.take_damage(total)
 	_harden(victim)
 	_drain_life(source, victim, total, landed)
 	if rogue != null:
-		rogue.on_hit(source, victim, total, landed)
+		rogue.on_hit(source, victim, total, landed, is_spell)
 	if boss_fight != null and source != null and victim.team == boss_fight.boss_team() and not victim.boss:
 		boss_fight.on_minion_struck(victim, source, total)
 	# take_damage() returns the part that reached HEALTH, so the difference is

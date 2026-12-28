@@ -51,10 +51,11 @@ func start() -> void:
 		_proc(u, "WARCRY", Color(0.95, 0.80, 0.35))
 
 
-func on_hit(source: UnitInstance, victim: UnitInstance, total: float, landed: float) -> void:
+func on_hit(source: UnitInstance, victim: UnitInstance, total: float, landed: float, is_spell := false) -> void:
 	if _busy or source == null or victim == null or source == victim or total <= 0.0:
 		return
 	_busy = true
+	_on_hit_status(source, victim, total, is_spell)
 	if has(source, &"burn") and victim.is_alive():
 		_burns.append({victim = victim, source = source, dps = total * BURN_SHARE / BURN_SECONDS, left = BURN_SECONDS})
 	if has(source, &"chain"):
@@ -121,6 +122,7 @@ func on_death(victim: UnitInstance) -> bool:
 func tick() -> void:
 	var dt := CombatSim.TICK
 	_tick_commands(dt)
+	_tick_chills(dt)
 	var i := _burns.size() - 1
 	while i >= 0:
 		var b: Dictionary = _burns[i]
@@ -267,10 +269,12 @@ func _end_rally() -> void:
 	_rally_left = 0.0
 
 
-func shape_damage(total: float, victim: UnitInstance) -> float:
+func shape_damage(total: float, victim: UnitInstance, source: UnitInstance = null, is_spell := false) -> float:
 	if bulwark_left > 0.0 and victim.team == commander_team:
 		return 0.0
-	return total
+	if has(victim, &"mirror") and is_projectile(source, victim, is_spell):
+		total *= 1.0 - MIRROR_BLOCK
+	return _status_damage(total, victim, source)
 
 
 func _tick_commands(dt: float) -> void:
@@ -280,3 +284,100 @@ func _tick_commands(dt: float) -> void:
 			_end_rally()
 	if bulwark_left > 0.0:
 		bulwark_left = maxf(bulwark_left - dt, 0.0)
+
+
+# --- Freeze, chill, stun, reflect, and the relics that feed off them ----------------
+
+const FREEZE_CHANCE := 0.2
+const FREEZE_SECONDS := 1.0
+const STUN_CHANCE := 0.2
+const STUN_SECONDS := 0.8
+const CHILL_SPEED := -0.3
+const CHILL_SECONDS := 3.0
+const MIRROR_BLOCK := 0.5
+const MIRROR_RETURN := 0.6
+
+## team -> summed relic effects (frozen_bonus, stunned_bonus, chilled_bonus, hold_bonus)
+var relic_flags: Dictionary = {}
+## uid -> {unit, mod, left}
+var _chills: Dictionary = {}
+
+
+func set_relics(team: int, ids: Array) -> void:
+	var sum := {}
+	for id in ids:
+		var f: Dictionary = RogueContent.RELICS.get(id, {}).get("flags", {})
+		for k in f:
+			sum[k] = float(sum.get(k, 0.0)) + float(f[k])
+	relic_flags[team] = sum
+
+
+func flag(team: int, key: String) -> float:
+	return float((relic_flags.get(team, {}) as Dictionary).get(key, 0.0))
+
+
+func hold_mult(team: int) -> float:
+	## How much longer this side's freezes and stuns last.
+	return 1.0 + flag(team, "hold_bonus")
+
+
+func is_chilled(u: UnitInstance) -> bool:
+	return u != null and _chills.has(u.uid)
+
+
+static func is_projectile(source: UnitInstance, victim: UnitInstance, is_spell: bool) -> bool:
+	## A basic attack fired from range: an arrow, a bolt, a shell. Abilities and
+	## anything swung from the next tile are not.
+	return source != null and not is_spell and source.data.attack_type != UnitData.AttackType.MELEE \
+		and not BoardModel.is_beside(source.cell, victim.cell)
+
+
+func _status_damage(total: float, victim: UnitInstance, source: UnitInstance) -> float:
+	if source == null:
+		return total
+	var m := 1.0
+	if victim.is_frozen():
+		m += flag(source.team, "frozen_bonus")
+	if victim.is_stunned():
+		m += flag(source.team, "stunned_bonus")
+	if is_chilled(victim):
+		m += flag(source.team, "chilled_bonus")
+	return total * m
+
+
+func _on_hit_status(source: UnitInstance, victim: UnitInstance, total: float, is_spell: bool) -> void:
+	if not victim.is_alive():
+		return
+	if has(source, &"frostbite") and not victim.is_frozen() and sim.rng.randf() < FREEZE_CHANCE:
+		var secs := FREEZE_SECONDS * victim.hold_scale * hold_mult(source.team)
+		victim.frozen_left = maxf(victim.frozen_left, secs)
+		victim.state = UnitInstance.State.IDLE
+		victim.state_timer = 0.0
+		sim._emit("freeze", {uid = victim.uid, cell = victim.cell, seconds = secs, amp = victim.frozen_amp})
+	if has(source, &"concussive") and not victim.is_stunned() and sim.rng.randf() < STUN_CHANCE:
+		var s2 := STUN_SECONDS * victim.hold_scale * hold_mult(source.team)
+		victim.stun_left = maxf(victim.stun_left, s2)
+		victim.state = UnitInstance.State.IDLE
+		victim.state_timer = 0.0
+		sim._emit("stun", {uid = victim.uid, cell = victim.cell, seconds = s2})
+	if has(source, &"chill"):
+		if _chills.has(victim.uid):
+			_chills[victim.uid].left = CHILL_SECONDS
+		else:
+			var m := StatModifier.make(StatModifier.Stat.ATTACK_SPEED, StatModifier.Mode.PERCENT, CHILL_SPEED)
+			victim.add_battle_modifier(m)
+			_chills[victim.uid] = {unit = victim, mod = m, left = CHILL_SECONDS}
+			_proc(victim, "CHILLED", Color(0.60, 0.85, 1.0))
+	if has(victim, &"mirror") and source.is_alive() and is_projectile(source, victim, is_spell):
+		sim._emit("beam", {uid = victim.uid, cells = [victim.cell, source.cell], washed = []})
+		sim._damage(source, total * MIRROR_RETURN, victim, true, false, false)
+
+
+func _tick_chills(dt: float) -> void:
+	for uid in _chills.keys():
+		var c: Dictionary = _chills[uid]
+		c.left = float(c.left) - dt
+		var u: UnitInstance = c.unit
+		if float(c.left) <= 0.0 or not u.is_alive():
+			u.battle_modifiers.erase(c.mod)
+			_chills.erase(uid)

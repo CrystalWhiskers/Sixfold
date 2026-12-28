@@ -5,6 +5,9 @@ extends Node2D
 ## it plays out like any battle, with your units' traits (RogueHooks) on top.
 
 const BOARD_AREA := Rect2(60.0, 100.0, 600.0, 790.0)
+## A smaller board while picking from cards (draft, rewards, shop), so the cards
+## have room.
+const COMPACT_AREA := Rect2(110.0, 100.0, 500.0, 620.0)
 const MENU_SCENE := "res://scenes/menu.tscn"
 const SPEEDS: Array[float] = [1.0, 2.0, 4.0]
 
@@ -151,6 +154,7 @@ func _build_ui() -> void:
 func _card(parent: Container, title: String, body: String, btn: String, cb: Callable, tint: Color,
 		enabled := true, h := 110.0) -> void:
 	var panel := PanelContainer.new()
+	panel.clip_contents = true
 	panel.custom_minimum_size = Vector2(222, h)
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.12, 0.13, 0.17, 0.96)
@@ -240,6 +244,7 @@ func _rebuild_board() -> void:
 
 
 func _refresh() -> void:
+	_layout()
 	_title.text = "Roguelike — level %d of %d: %s" % [run.level + 1, RogueRun.LEVELS.size(), run.level_name()]
 	_stats.text = "♥ %d   $%d" % [run.lives, run.cash]
 	var parts: Array[String] = []
@@ -263,6 +268,29 @@ func _refresh() -> void:
 	_refresh_info()
 	_refresh_cards()
 	_refresh_buttons()
+
+
+var _compact := false
+
+
+func _layout() -> void:
+	var compact := phase == "draft" or phase == "shop" or phase == "reward"
+	if compact != _compact:
+		_compact = compact
+		_view.fit_to(COMPACT_AREA if compact else BOARD_AREA)
+	var top := (COMPACT_AREA.end.y if compact else BOARD_AREA.end.y) + 4.0
+	_status.position.y = top
+	_info.position.y = top + 24.0
+	_cards.position.y = top + (96.0 if compact else 82.0)
+	_place_row2.call_deferred()
+
+
+func _place_row2() -> void:
+	# Under the first row of cards, however tall its text made it.
+	for row in [_cards, _cards2]:
+		row.reset_size()
+		row.size.x = 688.0
+	_cards2.position.y = _cards.position.y + (_cards.size.y if _cards.get_child_count() > 0 else 0.0) + 8.0
 
 
 func _refresh_buttons() -> void:

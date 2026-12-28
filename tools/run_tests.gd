@@ -227,6 +227,7 @@ func _initialize() -> void:
 	_test_commanders()
 	_test_rogue()
 	_test_rogue_orders()
+	_test_rogue_status()
 	_test_fast_pathfinder_matches()
 	_test_mirror_matchup_is_fair()
 
@@ -16656,6 +16657,77 @@ func _test_rogue_orders() -> void:
 	_check("and nothing hurts your army while it lasts", is_equal_approx(arc.current_hp, hp))
 	var no := _rogue_sim([[&"lancer", 1, RogueRun.PLAYER, Vector2i(2, 6)], [&"lancer", 1, RogueRun.ENEMY, Vector2i(2, 4)]], {})
 	_check("ordinary levels take no orders", not no.hooks.use_command(&"rally"))
+	BoardModel.reset_map()
+
+
+func _test_rogue_status() -> void:
+	## Roguelike freeze, chill, stun and reflect traits, and the relics that feed off them.
+	var fr := _rogue_sim([[&"swordman", 2, RogueRun.PLAYER, Vector2i(2, 6)], [&"lancer", 3, RogueRun.ENEMY, Vector2i(2, 5)]],
+		{0: [&"frostbite", &"concussive", &"chill"]})
+	var sim: CombatSim = fr.sim
+	var h: RogueHooks = fr.hooks
+	var src: UnitInstance = fr.units[0]
+	var vic: UnitInstance = fr.units[1]
+	var spd := vic.stat(StatModifier.Stat.ATTACK_SPEED)
+	var froze := false
+	var stunned := false
+	for k in 40:
+		vic.frozen_left = 0.0
+		vic.stun_left = 0.0
+		vic.current_hp = vic.stat(StatModifier.Stat.MAX_HP)
+		sim._damage(vic, 5.0, src)
+		froze = froze or vic.is_frozen()
+		stunned = stunned or vic.is_stunned()
+	_check("Frostbite: hits sometimes freeze", froze and not _kind_events(sim, "freeze").is_empty())
+	_check("Concussive: hits sometimes stun", stunned and not _kind_events(sim, "stun").is_empty())
+	_check("Chill: the target attacks 30% slower", h.is_chilled(vic)
+		and is_equal_approx(vic.stat(StatModifier.Stat.ATTACK_SPEED), spd * 0.7))
+	for k in int(3.5 / CombatSim.TICK):
+		h.tick()
+	_check("and the chill thaws after 3 s", not h.is_chilled(vic) and is_equal_approx(vic.stat(StatModifier.Stat.ATTACK_SPEED), spd))
+	# The frozen-damage relic.
+	vic.frozen_left = 0.0
+	vic.stun_left = 0.0
+	vic.shield = 0.0
+	vic.current_hp = vic.stat(StatModifier.Stat.MAX_HP)
+	var plain := h.shape_damage(100.0, vic, src)
+	h.set_relics(RogueRun.PLAYER, [&"shatter", &"bully", &"frost_lens"])
+	vic.frozen_left = 2.0
+	_check("Shatter: +40% on frozen enemies", is_equal_approx(h.shape_damage(100.0, vic, src), plain * 1.4))
+	vic.frozen_left = 0.0
+	vic.stun_left = 2.0
+	_check("Bully: +30% on stunned enemies", is_equal_approx(h.shape_damage(100.0, vic, src), plain * 1.3))
+	vic.stun_left = 0.0
+	_check("no bonus on an enemy with nothing on it", is_equal_approx(h.shape_damage(100.0, vic, src), plain))
+	_check("the enemy's hits get none of your relics", is_equal_approx(h.shape_damage(100.0, src, vic), 100.0))
+	h.set_relics(RogueRun.PLAYER, [&"heavy_hand"])
+	_check("Heavy Hand: freezes and stuns last 50% longer", is_equal_approx(h.hold_mult(RogueRun.PLAYER), 1.5)
+		and is_equal_approx(sim._hold_bonus(src), 1.5) and is_equal_approx(sim._hold_bonus(vic), 1.0))
+	var rr := RogueRun.new()
+	rr.start(1)
+	rr.add_relic(&"shatter")
+	rr.add_relic(&"heavy_hand")
+	_check("Shatter + Heavy Hand combine into Permafrost", rr.combine_relics(&"shatter", &"heavy_hand") == &"permafrost")
+	# Mirror Shell.
+	var mi := _rogue_sim([[&"aegis", 2, RogueRun.PLAYER, Vector2i(2, 8)], [&"archer", 2, RogueRun.ENEMY, Vector2i(2, 3)],
+		[&"lancer", 2, RogueRun.ENEMY, Vector2i(2, 7)]], {0: [&"mirror"]})
+	var wall: UnitInstance = mi.units[0]
+	var shooter: UnitInstance = mi.units[1]
+	var stabber: UnitInstance = mi.units[2]
+	wall.shield = 0.0
+	var w0 := wall.current_hp
+	var s0 := shooter.current_hp
+	mi.sim._damage(wall, 100.0, shooter)
+	var took := w0 - wall.current_hp
+	_check("Mirror Shell: an arrow does half damage", took > 0.0 and took < 60.0, "took %.0f" % took)
+	_check("and flies back at the archer", shooter.current_hp < s0)
+	var w1 := wall.current_hp
+	var st0 := stabber.current_hp
+	mi.sim._damage(wall, 100.0, stabber)
+	_check("but a blade from the next tile is not reflected", w1 - wall.current_hp > took * 1.8 and is_equal_approx(stabber.current_hp, st0),
+		"took %.0f vs %.0f, stabber %.0f -> %.0f" % [w1 - wall.current_hp, took, st0, stabber.current_hp])
+	_check("the new specials exist", RogueContent.special_unit(&"rimeblade") != null and RogueContent.special_unit(&"mirrorguard") != null)
+	_check("Rimeblade + Sleetcaller make Winter's Heart", RogueContent.unit_recipe(&"sleetcaller", &"rimeblade") == &"winters_heart")
 	BoardModel.reset_map()
 
 

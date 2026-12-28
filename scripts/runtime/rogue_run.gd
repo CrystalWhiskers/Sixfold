@@ -447,6 +447,8 @@ func enemy_power() -> float:
 func build_board(board: BoardModel, hooks: RogueHooks, with_enemy := true) -> void:
 	## Puts this level's fight on the board: your formation and the enemy, with
 	## your relics on your units and every trait handed to the hooks.
+	if hooks != null:
+		hooks.set_relics(PLAYER, relics)
 	for e in roster:
 		var u := _spawn(board, e, PLAYER, hooks)
 		if u == null:
@@ -489,15 +491,13 @@ static func offer_name(o: Dictionary) -> String:
 	if o.kind == "relic":
 		return String(RogueContent.RELICS[o.id].name)
 	var d := RogueContent.unit_for(o.id, 1)
-	return "%s T%d" % [d.display_name if d != null else String(o.id), int(o.tier)]
+	return "%s T%d" % [("★ " if RogueContent.is_special(o.id) else "") + d.display_name if d != null else String(o.id), int(o.tier)]
 
 
 static func offer_text(o: Dictionary) -> String:
 	if o.kind == "relic":
 		return "Relic: " + String(RogueContent.RELICS[o.id].text)
 	var lines: Array[String] = []
-	if RogueContent.is_special(o.id):
-		lines.append("Special unit (only in a run).")
 	var t: Array = RogueContent.special_traits(o.id)
 	for x in o.get("traits", []):
 		if not t.has(x):
