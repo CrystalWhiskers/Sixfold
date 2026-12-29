@@ -123,6 +123,7 @@ func tick() -> void:
 	var dt := CombatSim.TICK
 	_tick_commands(dt)
 	_tick_chills(dt)
+	_tick_vision(dt)
 	var i := _burns.size() - 1
 	while i >= 0:
 		var b: Dictionary = _burns[i]
@@ -381,3 +382,104 @@ func _tick_chills(dt: float) -> void:
 		if float(c.left) <= 0.0 or not u.is_alive():
 			u.battle_modifiers.erase(c.mod)
 			_chills.erase(uid)
+
+
+# --- Vision ------------------------------------------------------------------------
+#
+# On the Roguelike map you only fight what your side can see. A unit sees as far as
+# its sight range (two tiles further from high ground), walls block the view, and a
+# unit standing in brush cannot be seen at all unless an enemy is right beside it.
+# A unit can still WALK toward an enemy it cannot see — scouting — but it cannot
+# shoot one, and it picks a visible target over a hidden one.
+
+const HIGH_SIGHT := 2
+const VISION_EVENT_EVERY := 0.5
+
+var vision := false
+var brush: Dictionary = {}
+var _seen_cache: Dictionary = {}
+var _seen_tick := -1
+var _vision_clock := 0.0
+
+
+static func sight_of(u: UnitInstance) -> int:
+	return u.data.sight_range + (HIGH_SIGHT if BoardModel.is_high(u.cell) else 0)
+
+
+static func can_see(viewer: UnitInstance, cell: Vector2i, hidden_in_brush: bool) -> bool:
+	var d := BoardModel.tile_distance(viewer.cell, cell)
+	if hidden_in_brush:
+		return d <= 1
+	return d <= sight_of(viewer) and BoardModel.line_of_fire(viewer.cell, cell, viewer.team)
+
+
+static func team_sees(units: Array, team: int, cell: Vector2i, in_brush: bool) -> bool:
+	for v in units:
+		if v.team == team and v.is_alive() and not v.structure and can_see(v, cell, in_brush):
+			return true
+	return false
+
+
+func sees(team: int, target: UnitInstance) -> bool:
+	## Whether `team` can see `target` this tick. Always true with vision off.
+	if not vision or target == null:
+		return true
+	if target.team == team:
+		return true
+	var tick := roundi(_elapsed() / CombatSim.TICK)
+	if tick != _seen_tick:
+		_seen_tick = tick
+		_seen_cache.clear()
+	var key := target.uid * 4 + team
+	if not _seen_cache.has(key):
+		_seen_cache[key] = team_sees(sim._units, team, target.cell, brush.has(target.cell))
+	return _seen_cache[key]
+
+
+func visible_target(u: UnitInstance) -> UnitInstance:
+	## The nearest enemy this unit's side can see, or null for none.
+	if not vision:
+		return null
+	var best: UnitInstance = null
+	var best_d := 1 << 20
+	for v in sim._units:
+		if v.team == u.team or not v.is_alive() or v.structure or v.is_riding():
+			continue
+		if not sees(u.team, v):
+			continue
+		var d := BoardModel.tile_distance(u.cell, v.cell)
+		if d < best_d:
+			best = v
+			best_d = d
+	return best
+
+
+static func seen_cells(units: Array, team: int, brush_cells: Dictionary) -> Array[Vector2i]:
+	## Every tile `team` can see right now: what the fog of war leaves clear.
+	var out: Array[Vector2i] = []
+	for y in BoardModel.HEIGHT:
+		for x in BoardModel.WIDTH:
+			var c := Vector2i(x, y)
+			if team_sees(units, team, c, brush_cells.has(c)):
+				out.append(c)
+	return out
+
+
+func _tick_vision(dt: float) -> void:
+	## Tells the screen what the player can see, twice a second.
+	if not vision or commander_team_view < 0:
+		return
+	_vision_clock -= dt
+	if _vision_clock > 0.0:
+		return
+	_vision_clock = VISION_EVENT_EVERY
+	var hidden: Array[int] = []
+	for v in sim._units:
+		if v.team != commander_team_view and v.is_alive() and not sees(commander_team_view, v):
+			hidden.append(v.uid)
+	sim._emit("vision", {team = commander_team_view,
+		cells = seen_cells(sim._units, commander_team_view, brush), hidden = hidden})
+
+
+## Whose view the screen shows (the player's), for the fog of war. -1 for none.
+var commander_team_view := -1

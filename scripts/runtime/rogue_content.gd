@@ -12,27 +12,80 @@ extends RefCounted
 # A trait rides on one unit for the whole run. RogueHooks makes them happen in a fight.
 
 const TRAITS := {
-	&"burn": {name = "Burning", kind = "On hit", text = "Its hits set the target burning: 40% of the hit again over 3 s."},
-	&"chain": {name = "Chain", kind = "On hit", text = "Each hit arcs to another enemy within 2 tiles for 50%."},
-	&"lifesteal": {name = "Bloodthirst", kind = "On hit", text = "Heals for 30% of the damage it deals."},
-	&"explode": {name = "Volatile", kind = "On death", text = "Explodes when it dies: 60% of its health to enemies around it."},
-	&"split": {name = "Hydra", kind = "On death", text = "The first time it dies in a fight it rises again at half health."},
-	&"rally": {name = "Last Stand", kind = "On death", text = "When it dies, allies within 2 tiles get +30% attack for the fight."},
-	&"thorns": {name = "Thorns", kind = "Passive", text = "Whoever hits it takes 25% of the hit back."},
-	&"regen": {name = "Regrowth", kind = "Passive", text = "Heals 3% of its health every second."},
-	&"aura": {name = "Warcry", kind = "Passive", text = "Allies within 1 tile start the fight with +20% attack and attack speed."},
-	&"frostbite": {name = "Frostbite", kind = "On hit", text = "20% chance to freeze the target solid for 1 s."},
-	&"chill": {name = "Chill", kind = "On hit", text = "Its hits chill: the target attacks 30% slower for 3 s."},
-	&"concussive": {name = "Concussive", kind = "On hit", text = "20% chance to stun the target for 0.8 s."},
-	&"mirror": {name = "Mirror Shell", kind = "Passive", text = "Projectiles hit it for half, and 60% flies back at the shooter."},
+	&"burn": {name = "Burning", kind = "On hit", rarity = &"common", text = "Its hits set the target burning: 40% of the hit again over 3 s."},
+	&"chain": {name = "Chain", kind = "On hit", rarity = &"rare", text = "Each hit arcs to another enemy within 2 tiles for 50%."},
+	&"lifesteal": {name = "Bloodthirst", kind = "On hit", rarity = &"rare", text = "Heals for 30% of the damage it deals."},
+	&"explode": {name = "Volatile", kind = "On death", rarity = &"epic", text = "Explodes when it dies: 60% of its health to enemies around it."},
+	&"split": {name = "Hydra", kind = "On death", rarity = &"legendary", text = "The first time it dies in a fight it rises again at half health."},
+	&"rally": {name = "Last Stand", kind = "On death", rarity = &"rare", text = "When it dies, allies within 2 tiles get +30% attack for the fight."},
+	&"thorns": {name = "Thorns", kind = "Passive", rarity = &"common", text = "Whoever hits it takes 25% of the hit back."},
+	&"regen": {name = "Regrowth", kind = "Passive", rarity = &"common", text = "Heals 3% of its health every second."},
+	&"aura": {name = "Warcry", kind = "Passive", rarity = &"rare", text = "Allies within 1 tile start the fight with +20% attack and attack speed."},
+	&"frostbite": {name = "Frostbite", kind = "On hit", rarity = &"epic", text = "20% chance to freeze the target solid for 1 s."},
+	&"chill": {name = "Chill", kind = "On hit", rarity = &"common", text = "Its hits chill: the target attacks 30% slower for 3 s."},
+	&"concussive": {name = "Concussive", kind = "On hit", rarity = &"rare", text = "20% chance to stun the target for 0.8 s."},
+	&"mirror": {name = "Mirror Shell", kind = "Passive", rarity = &"epic", text = "Projectiles hit it for half, and 60% flies back at the shooter."},
 }
+
+
+## How rare a trait is. Rarer ones turn up less often and glow brighter on a unit.
+const RARITIES := {
+	&"common": {name = "Common", color = Color(0.80, 0.82, 0.86), weight = 60.0, rank = 0},
+	&"rare": {name = "Rare", color = Color(0.35, 0.65, 1.0), weight = 28.0, rank = 1},
+	&"epic": {name = "Epic", color = Color(0.72, 0.42, 1.0), weight = 10.0, rank = 2},
+	&"legendary": {name = "Legendary", color = Color(1.0, 0.70, 0.20), weight = 2.0, rank = 3},
+}
+
+
+static func rarity_of(t: StringName) -> StringName:
+	return TRAITS[t].get("rarity", &"common") if TRAITS.has(t) else &"common"
+
+
+static func rarity_color(r: StringName) -> Color:
+	return RARITIES.get(r, RARITIES[&"common"]).color
+
+
+static func best_rarity(traits: Array) -> StringName:
+	## The rarest of a unit's traits: the colour it glows.
+	var best := &""
+	var rank := -1
+	for t in traits:
+		var r := rarity_of(t)
+		if int(RARITIES[r].rank) > rank:
+			rank = int(RARITIES[r].rank)
+			best = r
+	return best
+
+
+static func roll_trait(rng: RandomNumberGenerator, min_rank := 0) -> StringName:
+	## A trait, weighted by rarity: mostly Common, rarely Legendary. min_rank skips
+	## the rarities below it (a dangerous fight's loot).
+	var total := 0.0
+	for t in TRAITS:
+		var r: Dictionary = RARITIES[rarity_of(t)]
+		if int(r.rank) >= min_rank:
+			total += float(r.weight)
+	var roll := rng.randf() * total
+	for t in TRAITS:
+		var r: Dictionary = RARITIES[rarity_of(t)]
+		if int(r.rank) < min_rank:
+			continue
+		roll -= float(r.weight)
+		if roll <= 0.0:
+			return t
+	return TRAITS.keys()[0]
+
+
+static func short_trait(t: StringName) -> String:
+	## Two or three letters for a trait, drawn on the unit itself.
+	return String(TRAITS[t].get("short", String(TRAITS[t].name).substr(0, 3))) if TRAITS.has(t) else ""
 
 
 static func trait_line(id: StringName) -> String:
 	if not TRAITS.has(id):
 		return ""
 	var t: Dictionary = TRAITS[id]
-	return "%s (%s): %s" % [t.name, t.kind, t.text]
+	return "%s (%s, %s): %s" % [t.name, RARITIES[rarity_of(id)].name, t.kind, t.text]
 
 
 # --- Relics (universal buffs) ---------------------------------------------------

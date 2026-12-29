@@ -41,10 +41,32 @@ func _ready() -> void:
 	_check("the run opens on level 1, a battle", scn.phase == "prep" and run.level == 0)
 	_check("your three starting units are on the board", scn.board.living_units_of(RogueRun.PLAYER).size() == 3)
 	_check("and the enemy is shown", scn.board.living_units_of(RogueRun.ENEMY).size() >= 2)
+	scn.toggle_danger()
+	_check("Risk it makes the fight dangerous: a bigger enemy", run.danger and scn._title.text.contains("DANGEROUS")
+		and scn.board.living_units_of(RogueRun.ENEMY).size() >= 2 + RogueRun.DANGER_EXTRA)
+	scn.toggle_danger()
+	_check("and it can be turned off again", not run.danger)
 	var arch: Vector2i = run.roster[1].cell
-	scn._on_drag(arch, Vector2i(1, 8))
-	_check("dragging moves a unit", run.index_at(Vector2i(1, 8)) == 1 and scn.board.unit_at(Vector2i(1, 8)) != null)
-	scn._on_pressed(Vector2i(1, 8))
+	# What was broken: something on screen swallowed every click on the board, so no
+	# unit could be picked up. Nothing that takes the mouse may cover the board.
+	var to := Vector2i(6, 17)
+	var xf: Transform2D = scn._view.get_global_transform_with_canvas()
+	var p0: Vector2 = xf * scn._view.cell_to_pos(arch)
+	var blockers: Array[String] = []
+	var stack: Array[Node] = [scn]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		stack.append_array(n.get_children())
+		if n is Control and (n as Control).is_visible_in_tree() and (n as Control).mouse_filter != Control.MOUSE_FILTER_IGNORE \
+				and (n as Control).get_global_rect().has_point(p0):
+			blockers.append(String(n.name) + ":" + n.get_class())
+	_check("nothing on screen covers the board and eats its clicks", blockers.is_empty(), str(blockers))
+	_check("the whole valley fits on screen", not scn._view.overflows(), "tiles %.0f" % scn._view.tile_size)
+	scn._on_drag(arch, to)
+	_check("dragging a unit moves it", run.index_at(to) == 1 and scn.board.unit_at(to) != null)
+	_check("the battlefield is the Sundered Vale", BoardModel.WIDTH == 12 and BoardModel.HEIGHT == 22)
+	_check("the enemy is mostly hidden in the fog at the start", scn.hidden_count() > 0 and not scn._seen.is_empty())
+	scn._on_pressed(to)
 	# A sturdier start, so the walk-through reaches the rewards and the shop.
 	run.add_relic(&"iron_hide")
 	run.add_relic(&"whetstone")

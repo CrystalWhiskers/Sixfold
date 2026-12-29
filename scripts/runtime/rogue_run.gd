@@ -23,6 +23,16 @@ const DRAFT_PICKS := 3
 const DRAFT_SIZE := 6
 const MAX_TRAITS := 3
 const REROLL_COST := 2
+## How often a special unit, or a trait on an ordinary one, turns up.
+const SPECIAL_CHANCE := 0.12
+const ELITE_SPECIAL_CHANCE := 0.25
+const SHOP_SPECIAL_CHANCE := 0.15
+const TRAIT_CHANCE := 0.12
+## A dangerous fight: you choose it before a battle or elite. The enemy is bigger
+## and every one of them has a trait; win and the cash is doubled and the loot is
+## better (Epic or Legendary traits, more specials); lose and it costs two lives.
+const DANGER_EXTRA := 2
+const DANGER_LIVES := 2
 
 ## The ordinary units a run recruits from.
 const ROSTER: Array[StringName] = [
@@ -50,6 +60,10 @@ var draft: Array[Dictionary] = []
 var draft_left := 0
 ## Recipes found this run, by result id.
 var found: Dictionary = {}
+## This level is being fought as a dangerous encounter.
+var danger := false
+## The fight just finished was dangerous: its rewards are the better ones.
+var last_danger := false
 var won := false
 var lost := false
 var rng := RandomNumberGenerator.new()
@@ -57,7 +71,7 @@ var _seed := 0
 
 
 func start(seed_value: int) -> void:
-	BoardModel.reset_map()
+	RogueMap.apply()
 	_seed = seed_value
 	rng.seed = seed_value
 	lives = START_LIVES
@@ -137,8 +151,13 @@ func free_cell() -> Vector2i:
 	var taken := {}
 	for e in roster:
 		taken[e.cell] = true
-	for c in BoardModel.new().deploy_cells(PLAYER):
-		if not taken.has(c):
+	# From the middle of your half outward, so a new unit lands where the fighting
+	# will be rather than in a far corner.
+	var cells := BoardModel.new().deploy_cells(PLAYER)
+	var mid := BoardModel.HEIGHT - 1 - BoardModel.HEIGHT / 4
+	cells.sort_custom(func(a, b): return absi(a.y - mid) * 20 + absi(a.x * 2 - BoardModel.WIDTH) < absi(b.y - mid) * 20 + absi(b.x * 2 - BoardModel.WIDTH))
+	for c in cells:
+		if not taken.has(c) and not BoardModel.is_high(c):
 			return c
 	return Vector2i(-1, -1)
 
@@ -271,17 +290,19 @@ func combine_relics(a: StringName, b: StringName) -> StringName:
 
 # --- Offers: rewards and the shop ---------------------------------------------------
 
-func _unit_offer(special_chance: float) -> Dictionary:
-	var tier := offer_tier(special_chance > 0.5)
+func _unit_offer(special_chance: float, min_rank := 0) -> Dictionary:
+	var tier := offer_tier(special_chance > 0.5 or min_rank > 0)
 	if rng.randf() < special_chance:
 		var sp := RogueContent.findable_specials()
 		var id: StringName = sp[rng.randi_range(0, sp.size() - 1)]
 		return {kind = "unit", id = id, tier = tier, traits = [], price = unit_price(id, tier)}
 	var oid: StringName = ROSTER[rng.randi_range(0, ROSTER.size() - 1)]
 	var traits: Array = []
-	if rng.randf() < 0.25:
-		var keys := RogueContent.TRAITS.keys()
-		traits.append(keys[rng.randi_range(0, keys.size() - 1)])
+	# Traits are a find, not the norm: about one ordinary unit in eight has one,
+	# and the rarer the trait the rarer the find. A dangerous fight's loot always
+	# has one, Epic or better.
+	if min_rank > 0 or rng.randf() < TRAIT_CHANCE:
+		traits.append(RogueContent.roll_trait(rng, min_rank))
 	var price := unit_price(oid, tier) + (2 if not traits.is_empty() else 0)
 	return {kind = "unit", id = oid, tier = tier, traits = traits, price = price}
 
@@ -310,14 +331,19 @@ func _relic_offer(taken: Array) -> Dictionary:
 func roll_rewards() -> Array[Dictionary]:
 	## Pick one of three after a win. Elites and the boss offer more specials.
 	rewards.clear()
-	var special := 0.6 if node() == "elite" else 0.3
+	var special := ELITE_SPECIAL_CHANCE if node() == "elite" else SPECIAL_CHANCE
+	var min_rank := 0
+	if last_danger:
+		special = 0.5
+		min_rank = 2
+	last_danger = false
 	var taken: Array = []
 	for i in 3:
 		var o := {}
 		if i == 2 or rng.randf() < 0.25:
 			o = _relic_offer(taken)
 		if o.is_empty():
-			o = _unit_offer(special)
+			o = _unit_offer(special, min_rank)
 		else:
 			taken.append(o.id)
 		rewards.append(o)
@@ -341,7 +367,7 @@ func roll_shop() -> Array[Dictionary]:
 	shop.clear()
 	var taken: Array = []
 	for i in 3:
-		shop.append(_unit_offer(0.35))
+		shop.append(_unit_offer(SHOP_SPECIAL_CHANCE))
 	for i in 2:
 		var o := _relic_offer(taken)
 		if not o.is_empty():
@@ -380,20 +406,28 @@ func finish_level(player_won: bool) -> void:
 	## After a battle: cash, a life lost, the next level (the boss is fought again
 	## until it falls or the run ends).
 	var n := node()
+	var was_danger := danger
+	danger = false
+	last_danger = was_danger
 	if player_won:
-		cash += 3 + level / 2 + (3 if n == "elite" else 0)
+		var pay := 3 + level / 2 + (3 if n == "elite" else 0)
+		cash += pay * (2 if was_danger else 1)
 		if n == "boss":
 			won = true
 			return
 		level += 1
 	else:
-		lives -= 1
+		lives -= DANGER_LIVES if was_danger else 1
 		cash += 2
 		if lives <= 0:
 			lost = true
 			return
 		if n != "boss":
 			level += 1
+
+
+func can_risk() -> bool:
+	return node() == "battle" or node() == "elite"
 
 
 func leave_shop() -> void:
@@ -406,34 +440,38 @@ func enemy_army() -> Array[Dictionary]:
 	r.seed = _seed * 31 + level * 977 + 5
 	var n := node()
 	var out: Array[Dictionary] = []
-	var count := mini(2 + int(level * 0.8), 12)
-	var base_tier := 1 + level / 3
+	var count := mini(2 + int(level * 0.6), 12)
+	var base_tier := 1 + level / 5
 	if n == "elite":
 		count += 1
-	var cells := BoardModel.new().deploy_cells(ENEMY)
-	# The front rows first (the enemy's front is its LAST rows), then a shuffle
-	# within them so it is never the same block twice.
-	cells.reverse()
-	var front: Array[Vector2i] = cells.slice(0, 12)
+	if danger:
+		count += DANGER_EXTRA
+		base_tier += 1
+	# Spread over their half of the valley, never on its back row, so there is
+	# something to find down every road.
+	var front: Array[Vector2i] = []
+	for c in BoardModel.new().deploy_cells(ENEMY):
+		if c.y >= 1 and c.y <= BoardModel.HEIGHT / 2 - 2:
+			front.append(c)
 	for i in front.size():
 		var j := r.randi_range(i, front.size() - 1)
 		var tmp := front[i]
 		front[i] = front[j]
 		front[j] = tmp
 	if n == "boss":
-		out.append({id = BOSS_UNIT, tier = BOSS_TIER, cell = front[0], traits = [&"regen", &"thorns"], boss = true})
+		out.append({id = BOSS_UNIT, tier = BOSS_TIER, cell = Vector2i(5, 3), traits = [&"regen", &"thorns"], boss = true})
+		front.erase(Vector2i(5, 3))
 		count = 7
 	for i in count:
 		var k := out.size()
 		if k >= front.size():
 			break
 		var id: StringName = ROSTER[r.randi_range(0, ROSTER.size() - 1)]
-		var bump := (0.0 if level < 2 else 0.3) + (0.15 if n != "battle" else 0.0)
+		var bump := (0.0 if level < 2 else 0.3) + (0.25 if n == "elite" else (0.1 if n == "boss" else 0.0))
 		var tier := base_tier + (1 if r.randf() < bump else 0)
 		var traits: Array = []
-		if n != "battle":
-			var keys := RogueContent.TRAITS.keys()
-			traits.append(keys[r.randi_range(0, keys.size() - 1)])
+		if n != "battle" or danger:
+			traits.append(RogueContent.roll_trait(r))
 		var d := RogueContent.unit_for(id, tier)
 		out.append({id = id, tier = d.tier if d != null else 1, cell = front[k], traits = traits})
 	return out
@@ -441,7 +479,7 @@ func enemy_army() -> Array[Dictionary]:
 
 func enemy_power() -> float:
 	## Every enemy grows a little stronger, level by level.
-	return 1.0 + 0.06 * level
+	return 1.0 + 0.04 * level
 
 
 func build_board(board: BoardModel, hooks: RogueHooks, with_enemy := true) -> void:
@@ -449,6 +487,10 @@ func build_board(board: BoardModel, hooks: RogueHooks, with_enemy := true) -> vo
 	## your relics on your units and every trait handed to the hooks.
 	if hooks != null:
 		hooks.set_relics(PLAYER, relics)
+		# The valley: vision, brush, and the fog of war drawn from your side.
+		hooks.vision = true
+		hooks.brush = RogueMap.brush_cells()
+		hooks.commander_team_view = PLAYER
 	for e in roster:
 		var u := _spawn(board, e, PLAYER, hooks)
 		if u == null:
@@ -504,7 +546,7 @@ static func offer_text(o: Dictionary) -> String:
 			t.append(x)
 	for x in t:
 		var tr: Dictionary = RogueContent.TRAITS[x]
-		lines.append("%s (%s): %s" % [tr.name, tr.kind, tr.text])
+		lines.append("%s (%s, %s): %s" % [tr.name, RogueContent.RARITIES[RogueContent.rarity_of(x)].name, tr.kind, tr.text])
 	var d := RogueContent.unit_for(o.id, int(o.tier))
 	if d != null:
 		lines.push_front("%s · %d health · %d attack%s" % [d.range_name(), roundi(d.max_hp), roundi(d.attack_damage),

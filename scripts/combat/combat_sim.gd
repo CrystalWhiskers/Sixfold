@@ -937,6 +937,10 @@ func _mark_for(u: UnitInstance) -> UnitInstance:
 		var forced := rogue.forced_target(u)
 		if forced != null:
 			return forced
+		# Roguelike map: something you can see beats something you cannot.
+		var seen := rogue.visible_target(u)
+		if seen != null:
+			return seen
 	if boss_fight != null and u.team == boss_fight.boss_team():
 		return boss_fight.minion_target(u)
 	if boss_fight != null and u.team == boss_fight.player_team():
@@ -1062,6 +1066,9 @@ func shoots_through_walls(u: UnitInstance) -> bool:
 
 
 func _has_shot(u: UnitInstance, target: UnitInstance) -> bool:
+	if rogue != null and not rogue.sees(u.team, target):
+		# Roguelike map: you cannot hit what nobody on your side can see.
+		return false
 	if shoots_through_walls(u):
 		return true
 	# Only things that shoot need a clear line — with one exception. A melee unit

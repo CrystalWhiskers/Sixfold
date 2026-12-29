@@ -228,6 +228,7 @@ func _initialize() -> void:
 	_test_rogue()
 	_test_rogue_orders()
 	_test_rogue_status()
+	_test_rogue_vision()
 	_test_fast_pathfinder_matches()
 	_test_mirror_matchup_is_fair()
 
@@ -16728,6 +16729,73 @@ func _test_rogue_status() -> void:
 		"took %.0f vs %.0f, stabber %.0f -> %.0f" % [w1 - wall.current_hp, took, st0, stabber.current_hp])
 	_check("the new specials exist", RogueContent.special_unit(&"rimeblade") != null and RogueContent.special_unit(&"mirrorguard") != null)
 	_check("Rimeblade + Sleetcaller make Winter's Heart", RogueContent.unit_recipe(&"sleetcaller", &"rimeblade") == &"winters_heart")
+	BoardModel.reset_map()
+
+
+func _test_rogue_vision() -> void:
+	## The Roguelike valley: vision, brush, high ground, trait rarity, dangerous fights.
+	var m := RogueMap.map()
+	_check("rogue map: the Sundered Vale is a valid, big board", m.is_valid() and m.width == 12 and m.height == 22,
+		m.invalid_reason())
+	_check("it has brush, high ground, stairs, walls and a river", not RogueMap.brush_cells().is_empty()
+		and m.is_high(Vector2i(2, 1)) and m.is_stairs(Vector2i(1, 2)) and m.is_wall(Vector2i(2, 3)) and m.is_void(Vector2i(0, 10)))
+	var v := _rogue_sim([[&"archer", 1, RogueRun.PLAYER, Vector2i(2, 9)], [&"lancer", 1, RogueRun.ENEMY, Vector2i(2, 1)],
+		[&"lancer", 1, RogueRun.ENEMY, Vector2i(3, 8)], [&"lancer", 1, RogueRun.ENEMY, Vector2i(0, 7)]], {})
+	var h: RogueHooks = v.hooks
+	h.vision = true
+	var arc: UnitInstance = v.units[0]
+	var far: UnitInstance = v.units[1]
+	var near: UnitInstance = v.units[2]
+	var bush: UnitInstance = v.units[3]
+	h.brush = {Vector2i(0, 7): true}
+	_check("you cannot see an enemy beyond your sight", not h.sees(RogueRun.PLAYER, far))
+	_check("but you see one close by", h.sees(RogueRun.PLAYER, near))
+	_check("an enemy in brush two tiles away is hidden", not h.sees(RogueRun.PLAYER, bush))
+	_check("you cannot shoot what you cannot see", not v.sim._has_shot(arc, far))
+	_check("a unit picks a target it can see", v.sim._mark_for(arc) == near)
+	h.brush = {}
+	h._seen_cache.clear()
+	_check("out of the brush it is seen", h.sees(RogueRun.PLAYER, bush))
+	_check("on open ground a unit sees its own sight range", RogueHooks.sight_of(arc) == arc.data.sight_range)
+	_check("traits have rarities", RogueContent.rarity_of(&"split") == &"legendary" and RogueContent.rarity_of(&"burn") == &"common")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var counts := {}
+	for k in 2000:
+		var r := RogueContent.rarity_of(RogueContent.roll_trait(rng))
+		counts[r] = int(counts.get(r, 0)) + 1
+	_check("Common traits turn up far more than Legendary ones",
+		int(counts.get(&"common", 0)) > 10 * int(counts.get(&"legendary", 0)), str(counts))
+	var epic_only := true
+	for k in 200:
+		if RogueContent.RARITIES[RogueContent.rarity_of(RogueContent.roll_trait(rng, 2))].rank < 2:
+			epic_only = false
+	_check("dangerous loot is always Epic or better", epic_only)
+	var run := RogueRun.new()
+	run.start(31)
+	run.quick_start()
+	var plain := run.enemy_army().size()
+	run.danger = true
+	var risky := run.enemy_army()
+	var all_traits := true
+	for e in risky:
+		if (e.traits as Array).is_empty():
+			all_traits = false
+	_check("a dangerous fight is bigger and every enemy has a trait", risky.size() == plain + RogueRun.DANGER_EXTRA and all_traits)
+	var c0 := run.cash
+	run.finish_level(true)
+	_check("winning it doubles the cash", run.cash - c0 == 2 * (3 + 0) and not run.danger)
+	var loot := run.roll_rewards()
+	var good := true
+	for o in loot:
+		if o.kind == "unit" and not RogueContent.is_special(o.id):
+			if (o.traits as Array).is_empty() or RogueContent.RARITIES[RogueContent.rarity_of(o.traits[0])].rank < 2:
+				good = false
+	_check("and its loot is Epic or better", good)
+	run.danger = true
+	var l0 := run.lives
+	run.finish_level(false)
+	_check("losing a dangerous fight costs two lives", run.lives == l0 - RogueRun.DANGER_LIVES)
 	BoardModel.reset_map()
 
 

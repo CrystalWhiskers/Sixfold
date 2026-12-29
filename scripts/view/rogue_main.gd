@@ -4,10 +4,10 @@ extends Node2D
 ## fights you arrange and merge your formation, pick rewards and shop; in a fight
 ## it plays out like any battle, with your units' traits (RogueHooks) on top.
 
-const BOARD_AREA := Rect2(60.0, 100.0, 600.0, 790.0)
+const BOARD_AREA := Rect2(10.0, 96.0, 700.0, 884.0)
 ## A smaller board while picking from cards (draft, rewards, shop), so the cards
 ## have room.
-const COMPACT_AREA := Rect2(110.0, 100.0, 500.0, 620.0)
+const COMPACT_AREA := Rect2(60.0, 96.0, 600.0, 650.0)
 const MENU_SCENE := "res://scenes/menu.tscn"
 const SPEEDS: Array[float] = [1.0, 2.0, 4.0]
 
@@ -43,20 +43,27 @@ func _ready() -> void:
 	add_child(bg)
 	var fill := ColorRect.new()
 	fill.color = Color(0.07, 0.08, 0.11)
+	# Behind everything, and it must not take the clicks: a full-screen rect that
+	# swallowed them was why units could not be dragged.
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fill.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.add_child(fill)
 
 	run.start(GameSetup.debug_seed if GameSetup.debug_seed != 0 else int(Time.get_unix_time_from_system()))
 	_view = BoardView.new()
 	_view.player_team = RogueRun.PLAYER
+	# The valley is big: let its tiles shrink to fit rather than overflow the screen.
+	_view.min_tile = 20.0
 	add_child(_view)
 	_view.fit_to(BOARD_AREA)
 	_view.drag_dropped.connect(_on_drag)
 	_view.cell_pressed.connect(_on_pressed)
+	_build_layers()
 	_player = BattlePlayer.new()
 	_player.voice_team = RogueRun.PLAYER
 	add_child(_player)
 	_player.finished.connect(_on_fight_over)
+	_player.event_played.connect(_on_event)
 	_build_ui()
 	_enter_level()
 
@@ -231,21 +238,24 @@ func _enter_level() -> void:
 
 
 func _rebuild_board() -> void:
-	BoardModel.reset_map()
+	RogueMap.apply()
 	board = BoardModel.new()
-	var hooks := RogueHooks.new()
+	var ph := RogueHooks.new()
 	if phase == "shop" or phase == "draft":
-		run.build_board(board, hooks, false)
+		run.build_board(board, ph, false)
 	else:
-		run.build_board(board, hooks)
+		run.build_board(board, ph)
+	_board_hooks = ph
 	_view.interactive = true
 	_view.set_fog(false)
 	_view.bind(board)
+	_prep_vision()
 
 
 func _refresh() -> void:
 	_layout()
-	_title.text = "Roguelike — level %d of %d: %s" % [run.level + 1, RogueRun.LEVELS.size(), run.level_name()]
+	_title.text = "Roguelike — level %d of %d: %s%s" % [run.level + 1, RogueRun.LEVELS.size(), run.level_name(),
+		" (DANGEROUS)" if run.danger else ""]
 	_stats.text = "♥ %d   $%d" % [run.lives, run.cash]
 	var parts: Array[String] = []
 	for i in RogueRun.LEVELS.size():
@@ -303,8 +313,13 @@ func _refresh_buttons() -> void:
 		"reward": _fight_btn.text = "Pick one"
 		"draft": _fight_btn.text = "Pick %d" % run.draft_left
 		"over": _fight_btn.text = "New Run"
-	_extra_btn.visible = phase == "shop" or (phase == "reward")
+	_extra_btn.visible = phase == "shop" or phase == "reward" or (phase == "prep" and run.can_risk())
 	_extra_btn.text = "Reroll $%d" % RogueRun.REROLL_COST if phase == "shop" else "Skip (+$2)"
+	if phase == "prep":
+		_extra_btn.text = "Danger: ON" if run.danger else "Risk it"
+		_extra_btn.add_theme_color_override("font_color", Color(1.0, 0.45, 0.35) if run.danger else Color(0.95, 0.80, 0.55))
+	else:
+		_extra_btn.remove_theme_color_override("font_color")
 	_extra_btn.disabled = phase == "shop" and run.cash < RogueRun.REROLL_COST
 	var i := run.index_at(_selected)
 	_sell_btn.visible = between
@@ -317,19 +332,23 @@ func _refresh_info() -> void:
 	var i := run.index_at(_selected)
 	if i < 0:
 		if phase == "prep" or phase == "shop":
-			_info.text = "Tap a unit to see it. Twins merge a tier up. Two different special units of the same tier may have a recipe: try merging them."
+			_info.text = "Tap a unit to read it. Twins merge a tier up; two different specials of one tier may have a recipe. %s" % fog_note()
 		else:
 			_info.text = ""
 		return
 	var e: Dictionary = run.roster[i]
-	var d := RogueContent.unit_for(e.id, int(e.tier))
-	var lines: Array[String] = ["%s T%d — %s, %d health, %d attack" % [RogueContent.unit_for(e.id, 1).display_name, int(e.tier), d.range_name(),
-		roundi(d.max_hp), roundi(d.attack_damage)]]
-	for t in e.traits:
+	_info.text = unit_info(RogueContent.unit_for(e.id, int(e.tier)), e.traits, false)
+
+
+func unit_info(d: UnitData, traits: Array, enemy: bool) -> String:
+	var lines: Array[String] = ["%s%s%s T%d — %s, %d health, %d attack" % ["Enemy " if enemy else "",
+		"★ " if RogueContent.is_special(d.id) else "", RogueContent.unit_for(d.id, 1).display_name, d.tier,
+		d.range_name(), roundi(d.max_hp), roundi(d.attack_damage)]]
+	for t in traits:
 		lines.append(RogueContent.trait_line(t))
-	if (e.traits as Array).is_empty():
+	if traits.is_empty():
 		lines.append("No traits.")
-	_info.text = "\n".join(lines)
+	return "\n".join(lines)
 
 
 func _refresh_cards() -> void:
@@ -366,6 +385,11 @@ func _on_pressed(cell: Vector2i) -> void:
 		return
 	_selected = cell if run.index_at(cell) >= 0 else Vector2i(-1, -1)
 	_refresh_info()
+	if _selected.x < 0 and board != null:
+		# An enemy you can see: read it too.
+		var u := board.unit_at(cell)
+		if u != null and u.team == RogueRun.ENEMY and not _hidden.has(u.uid):
+			_info.text = unit_info(u.data, traits_of(u), true)
 	_refresh_buttons()
 
 
@@ -433,7 +457,9 @@ func _on_combine(a: StringName, b: StringName) -> void:
 
 
 func _on_extra() -> void:
-	if phase == "shop":
+	if phase == "prep":
+		toggle_danger()
+	elif phase == "shop":
 		if run.reroll_shop():
 			_status.text = "New stock."
 		_refresh()
@@ -441,6 +467,17 @@ func _on_extra() -> void:
 		run.rewards.clear()
 		run.cash += 2
 		_enter_level()
+
+
+func toggle_danger() -> void:
+	## A dangerous encounter: a bigger enemy, every one with a trait. Win: double
+	## cash and Epic or Legendary loot. Lose: two lives.
+	if phase != "prep" or not run.can_risk():
+		return
+	run.danger = not run.danger
+	_status.text = ("DANGEROUS: +%d enemies, a tier up, all with traits. Win: double cash, Epic+ loot. Lose: %d lives." % [RogueRun.DANGER_EXTRA, RogueRun.DANGER_LIVES]) if run.danger else "Back to an ordinary fight."
+	_rebuild_board()
+	_refresh()
 
 
 func _on_speed() -> void:
@@ -475,11 +512,14 @@ func start_fight() -> void:
 	_selected = Vector2i(-1, -1)
 	_rebuild_board()
 	hooks = RogueHooks.new()
-	BoardModel.reset_map()
+	RogueMap.apply()
 	board = BoardModel.new()
 	run.build_board(board, hooks)
 	_view.bind(board)
 	_view.interactive = false
+	_board_hooks = hooks
+	_hid_views.clear()
+	_prep_vision()
 	sim = CombatSim.new()
 	sim.rogue = hooks
 	# The boss level is fought live, under your orders; every other level is
@@ -504,6 +544,7 @@ func start_fight() -> void:
 
 func _on_fight_over(_winner: int) -> void:
 	_player.stop()
+	clear_vision()
 	live = false
 	_boss_row.visible = false
 	_orders_line.visible = false
@@ -629,6 +670,10 @@ func _refresh_orders() -> void:
 
 
 func _process(_delta: float) -> void:
+	if _over != null:
+		_over.queue_redraw()
+	if phase == "battle" and not _hidden.is_empty():
+		_apply_hidden()
 	if not live or sim == null:
 		return
 	if not sim.is_finished():
@@ -668,3 +713,162 @@ func _unhandled_input(event: InputEvent) -> void:
 	var u := enemy_at_screen(get_viewport().get_canvas_transform().affine_inverse() * mb.position)
 	if u != null:
 		focus_on(u)
+
+
+# --- The valley on screen: brush, fog of war, and traits on the units ------------
+
+const FOG := Color(0.02, 0.03, 0.05, 0.62)
+const BRUSH_FILL := Color(0.16, 0.36, 0.17, 0.55)
+const BRUSH_TUFT := Color(0.38, 0.66, 0.30, 0.85)
+const SPECIAL_RIM := Color(1.0, 0.86, 0.35)
+
+## The traits of what is on the board now (prep or fight), by uid.
+var _board_hooks: RogueHooks = null
+var _under: Node2D = null
+var _over: Node2D = null
+var _brush: Dictionary = {}
+## What the player can see: cell -> true. Empty means "no fog".
+var _seen: Dictionary = {}
+var _hidden: Dictionary = {}
+var _hid_views: Dictionary = {}
+
+
+func _build_layers() -> void:
+	## Under the units: brush and fog. Over them: rarity glows and trait tags.
+	_brush = RogueMap.brush_cells()
+	_under = Node2D.new()
+	_under.draw.connect(_draw_under)
+	_view.add_child(_under)
+	_over = Node2D.new()
+	_over.z_index = 5
+	_over.draw.connect(_draw_over)
+	_view.add_child(_over)
+
+
+func _tile_rect(c: Vector2i) -> Rect2:
+	var t := _view.tile_size
+	return Rect2(Vector2(c) * t, Vector2(t, t))
+
+
+func _draw_under() -> void:
+	var t := _view.tile_size
+	for c in _brush:
+		var r := _tile_rect(c)
+		_under.draw_rect(r, BRUSH_FILL)
+		for k in 3:
+			var base := r.position + Vector2(t * (0.22 + 0.28 * k), t * 0.82)
+			_under.draw_line(base, base + Vector2(-t * 0.08, -t * 0.34), BRUSH_TUFT, 1.5)
+			_under.draw_line(base, base + Vector2(t * 0.06, -t * 0.40), BRUSH_TUFT, 1.5)
+	if _seen.is_empty():
+		return
+	for y in BoardModel.HEIGHT:
+		for x in BoardModel.WIDTH:
+			var c := Vector2i(x, y)
+			if not _seen.has(c):
+				_under.draw_rect(_tile_rect(c), FOG)
+
+
+func traits_of(u: UnitInstance) -> Array:
+	if u == null or _board_hooks == null:
+		return []
+	return _board_hooks.traits.get(u.uid, [])
+
+
+func _draw_over() -> void:
+	var font := ThemeDB.fallback_font
+	var t := _view.tile_size
+	var fs := clampi(roundi(t * 0.22), 7, 12)
+	for uid in _view._views:
+		var v: UnitView = _view._views[uid]
+		if v == null or not v.visible or v.unit == null or not v.unit.is_alive():
+			continue
+		var tr := traits_of(v.unit)
+		var special := RogueContent.is_special(v.unit.data.id)
+		if tr.is_empty() and not special:
+			continue
+		var centre := v.position
+		var box := Rect2(centre - Vector2(t, t) * 0.5, Vector2(t, t)).grow(-1.0)
+		# The glow: the rarest trait's colour, gold for a special unit.
+		var col := SPECIAL_RIM if special else RogueContent.rarity_color(RogueContent.best_rarity(tr))
+		var pulse := 0.55 + 0.35 * sin(Time.get_ticks_msec() / 260.0 + float(uid))
+		_over.draw_rect(box.grow(2.0), Color(col, 0.30 * pulse), false, 4.0)
+		_over.draw_rect(box, Color(col, 0.95), false, 2.0)
+		if special:
+			_over.draw_string(font, box.position + Vector2(1, fs), "★", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, SPECIAL_RIM)
+		# A tag per trait along the bottom of the tile, coloured by its rarity, wrapping
+		# upward when there are more than fit on one row.
+		var px := box.position.x + 1.0
+		var y := box.end.y - fs - 3.0
+		for x in tr:
+			var code := RogueContent.short_trait(x).to_upper()
+			var w := font.get_string_size(code, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 4.0
+			if px + w > box.end.x + 1.0 and px > box.position.x + 1.0:
+				px = box.position.x + 1.0
+				y -= fs + 3.0
+			var pill := Rect2(Vector2(px, y), Vector2(w, fs + 2.0))
+			px += w + 1.0
+			_over.draw_rect(pill, Color(0.05, 0.05, 0.08, 0.85))
+			_over.draw_rect(pill, RogueContent.rarity_color(RogueContent.rarity_of(x)), false, 1.0)
+			_over.draw_string(font, pill.position + Vector2(2, fs), code, HORIZONTAL_ALIGNMENT_LEFT, -1, fs,
+				RogueContent.rarity_color(RogueContent.rarity_of(x)))
+
+
+func set_vision(cells: Array, hidden: Array) -> void:
+	_seen.clear()
+	for c in cells:
+		_seen[c] = true
+	_hidden.clear()
+	for uid in hidden:
+		_hidden[int(uid)] = true
+	_apply_hidden()
+	_under.queue_redraw()
+
+
+func clear_vision() -> void:
+	_seen.clear()
+	_hidden.clear()
+	_apply_hidden()
+	_under.queue_redraw()
+
+
+func _apply_hidden() -> void:
+	## Enemies in the fog are not drawn. Only views this hid are ever shown again.
+	for uid in _hid_views.keys():
+		var v: UnitView = _view.view_for(uid)
+		if v != null and not _hidden.has(uid):
+			v.visible = true
+			_hid_views.erase(uid)
+	for uid in _hidden:
+		var v: UnitView = _view.view_for(uid)
+		if v != null and v.visible:
+			v.visible = false
+			_hid_views[uid] = true
+
+
+func _prep_vision() -> void:
+	## Before a fight: what your formation can see from where it stands.
+	if board == null or (phase != "prep" and phase != "battle"):
+		clear_vision()
+		return
+	var units := board.all_units()
+	var hidden: Array = []
+	for u in units:
+		if u.team == RogueRun.ENEMY and not RogueHooks.team_sees(units, RogueRun.PLAYER, u.cell, _brush.has(u.cell)):
+			hidden.append(u.uid)
+	_hid_views.clear()
+	set_vision(RogueHooks.seen_cells(units, RogueRun.PLAYER, _brush), hidden)
+
+
+func fog_note() -> String:
+	if phase != "prep" or _hidden.is_empty():
+		return ""
+	return "%d enem%s hidden in the fog: move up or take high ground to see further." % [_hidden.size(), "y" if _hidden.size() == 1 else "ies"]
+
+
+func hidden_count() -> int:
+	return _hidden.size()
+
+
+func _on_event(e: Dictionary) -> void:
+	if String(e.kind) == "vision" and int(e.team) == RogueRun.PLAYER:
+		set_vision(e.cells, e.hidden)
